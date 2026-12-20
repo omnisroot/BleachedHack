@@ -9,13 +9,12 @@
 package org.bleachhack.module;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.util.InputUtil;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.apache.commons.io.IOUtils;
 import org.bleachhack.util.BleachLogger;
 import org.bleachhack.util.collections.NameableStorage;
 import org.bleachhack.util.io.BleachJsonHelper;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -81,7 +80,7 @@ public class ModuleManager {
 	}
 
 	public static void handleKey(int key) {
-		if (!InputUtil.isKeyPressed(MinecraftClient.getInstance().getWindow().getHandle(), GLFW.GLFW_KEY_F3)) {
+		if (!InputConstants.isKeyDown(InputConstants.KEY_F3)) {
 			for (Module m: getModules()) {
 				if (m.getKey() == key) {
 					m.toggle();

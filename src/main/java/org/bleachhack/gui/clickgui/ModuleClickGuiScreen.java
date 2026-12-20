@@ -8,10 +8,12 @@
  */
 package org.bleachhack.gui.clickgui;
 
+import org.bleachhack.gui.window.WindowScreen;
+
 import net.minecraft.SharedConstants;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import org.apache.commons.lang3.StringUtils;
 import org.bleachhack.BleachHack;
 import org.bleachhack.command.Command;
@@ -33,20 +35,20 @@ public class ModuleClickGuiScreen extends ClickGuiScreen {
 	
 	public static ModuleClickGuiScreen INSTANCE = new ModuleClickGuiScreen();
 
-	private TextFieldWidget searchField;
+	private EditBox searchField;
 
 	public ModuleClickGuiScreen() {
-		super(Text.literal("ClickGui"));
+		super(Component.literal("ClickGui"));
 	}
 
 	public void init() {
 		super.init();
 
-		searchField = new TextFieldWidget(textRenderer, 2, 14, 100, 12, Text.empty() /* @LasnikProgram is author lol */);
+		searchField = new EditBox(font, 2, 14, 100, 12, Component.empty() /* @LasnikProgram is author lol */);
 		searchField.visible = false;
 		searchField.setMaxLength(20);
 		searchField.setSuggestion("Search here");
-		addDrawableChild(searchField);
+		addRenderableWidget(searchField);
 	}
 
 	public void initWindows() {
@@ -54,7 +56,7 @@ public class ModuleClickGuiScreen extends ClickGuiScreen {
 		
 		int y = 50;
 		for (ModuleCategory c: ModuleCategory.values()) {
-			addWindow(new ModuleWindow(ModuleManager.getModulesInCat(c), 30, y, len, StringUtils.capitalize(c.name().toLowerCase()), c.getItem()));
+			addWindow(new ModuleWindow(ModuleManager.getModulesInCat(c), 30, y, len, StringUtils.capitalize(c.name().toLowerCase()), null)); // PARKED(26.3): icon was c.getItem(). An ItemStack can't exist before you're in a world in 26.3; fetch the icon when drawing instead.
 			y += 16;
 		}
 
@@ -65,19 +67,19 @@ public class ModuleClickGuiScreen extends ClickGuiScreen {
 		}
 	}
 
-	public void render(DrawContext drawContext, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphicsExtractor drawContext, int mouseX, int mouseY, float delta) {
 		BleachFileHelper.SCHEDULE_SAVE_CLICKGUI.set(true);
 		ClickGui clickGui = ModuleManager.getModule(ClickGui.class);
 
 		searchField.visible = clickGui.getSetting(1).asToggle().getState();
 
 		if (clickGui.getSetting(1).asToggle().getState()) {
-			searchField.setSuggestion(searchField.getText().isEmpty() ? "Search here" : "");
+			searchField.setSuggestion(searchField.getValue().isEmpty() ? "Search here" : "");
 
 			Set<Module> seachMods = new HashSet<>();
-			if (!searchField.getText().isEmpty()) {
+			if (!searchField.getValue().isEmpty()) {
 				for (Module m : ModuleManager.getModules()) {
-					if (m.getName().toLowerCase(Locale.ENGLISH).contains(searchField.getText().toLowerCase(Locale.ENGLISH).replace(" ", ""))) {
+					if (m.getName().toLowerCase(Locale.ENGLISH).contains(searchField.getValue().toLowerCase(Locale.ENGLISH).replace(" ", ""))) {
 						seachMods.add(m);
 					}
 				}
@@ -99,12 +101,12 @@ public class ModuleClickGuiScreen extends ClickGuiScreen {
 
 		super.render(drawContext, mouseX, mouseY, delta);
 
-		drawContext.drawTextWithShadow(textRenderer, "BleachHack-" + BleachHack.VERSION + "-" + SharedConstants.getGameVersion().getName(), 3, 3, 0x305090);
-		drawContext.drawTextWithShadow(textRenderer, "BleachHack-" + BleachHack.VERSION + "-" + SharedConstants.getGameVersion().getName(), 2, 2, 0x6090d0);
+		drawContext.text(font, "BleachHack-" + BleachHack.VERSION + "-" + SharedConstants.getCurrentVersion().name(), 3, 3, WindowScreen.argb(0x305090), true);
+		drawContext.text(font, "BleachHack-" + BleachHack.VERSION + "-" + SharedConstants.getCurrentVersion().name(), 2, 2, WindowScreen.argb(0x6090d0), true);
 
 		if (clickGui.getSetting(2).asToggle().getState()) {
-			drawContext.drawTextWithShadow(textRenderer, "BleachHack-" + BleachHack.VERSION + "Current prefix is: \"" + Command.getPrefix() + "\" (" + Command.getPrefix() + "help)", 2, height - 20, 0x99ff99);
-			drawContext.drawTextWithShadow(textRenderer, "BleachHack-" + BleachHack.VERSION + "Use " + Command.getPrefix() + "clickgui to reset the clickgui", 2, height - 10, 0x9999ff);
+			drawContext.text(font, "BleachHack-" + BleachHack.VERSION + "Current prefix is: \"" + Command.getPrefix() + "\" (" + Command.getPrefix() + "help)", 2, height - 20, WindowScreen.argb(0x99ff99));
+			drawContext.text(font, "BleachHack-" + BleachHack.VERSION + "Use " + Command.getPrefix() + "clickgui to reset the clickgui", 2, height - 10, WindowScreen.argb(0x9999ff));
 		}
 	}
 }

@@ -8,13 +8,14 @@
  */
 package org.bleachhack.gui.window;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.ints.Int2IntMap.Entry;
 import it.unimi.dsi.fastutil.ints.*;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.render.*;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import org.bleachhack.gui.window.widget.WindowWidget;
 
 import java.util.ArrayList;
@@ -32,11 +33,11 @@ public abstract class WindowScreen extends Screen {
 	private List<WindowWidget> globalWidgets = new ArrayList<>();
 	private boolean autoClose;
 
-	public WindowScreen(Text title) {
+	public WindowScreen(Component title) {
 		this(title, true);
 	}
 
-	public WindowScreen(Text title, boolean autoClose) {
+	public WindowScreen(Component title, boolean autoClose) {
 		super(title);
 		this.autoClose = autoClose;
 	}
@@ -116,9 +117,9 @@ public abstract class WindowScreen extends Screen {
 		clearWindows();
 	}
 
-	@Override
-	public void render(DrawContext drawContext, int mouseX, int mouseY, float delta) {
-		super.render(drawContext, mouseX, mouseY, delta);
+	public void render(GuiGraphicsExtractor drawContext, int mouseX, int mouseY, float delta) {
+		Window.frame = drawContext;
+		super.extractRenderState(drawContext, mouseX, mouseY, delta);
 		
 		for (WindowWidget w : globalWidgets) {
 			w.render(drawContext, 0, 0, mouseX, mouseY);
@@ -144,10 +145,10 @@ public abstract class WindowScreen extends Screen {
 			}
 		}
 
-		if (autoClose && close) this.close();
+		if (autoClose && close) this.onClose();
 	}
 
-	public void onRenderWindow(DrawContext drawContext, int window, int mouseX, int mouseY) {
+	public void onRenderWindow(GuiGraphicsExtractor drawContext, int window, int mouseX, int mouseY) {
 		if (!windows.get(window).closed) {
 			windows.get(window).render(drawContext, mouseX, mouseY);
 		}
@@ -177,7 +178,6 @@ public abstract class WindowScreen extends Screen {
 		}
 	}
 
-	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
 		/* Handle what window will be selected when clicking */
 		for (int wi: getWindowsFrontToBack()) {
@@ -203,15 +203,14 @@ public abstract class WindowScreen extends Screen {
 			}
 		} catch (ConcurrentModificationException ignored) {}
 
-		return super.mouseClicked(mouseX, mouseY, button);
+		return lastClick != null && super.mouseClicked(lastClick, lastDoubleClick);
 	}
 
-	@Override
 	public boolean mouseReleased(double mouseX, double mouseY, int button) {
 		for (Window w : windows)
 			w.mouseReleased(mouseX, mouseY, button);
 
-		return super.mouseReleased(mouseX, mouseY, button);
+		return lastRelease != null && super.mouseReleased(lastRelease);
 	}
 
 	@Override
@@ -222,24 +221,21 @@ public abstract class WindowScreen extends Screen {
 		super.tick();
 	}
 
-	@Override
 	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
 		for (Window w : windows)
 			w.keyPressed(keyCode, scanCode, modifiers);
 
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return lastKey != null && super.keyPressed(lastKey);
 	}
 
-	@Override
 	public boolean charTyped(char chr, int modifiers) {
 		for (Window w : windows)
 			w.charTyped(chr, modifiers);
 
-		return super.charTyped(chr, modifiers);
+		return lastChar != null && super.charTyped(lastChar);
 	}
 
-	@Override
-	public void renderBackgroundTexture(DrawContext drawContext) {
+	public void renderBackgroundTexture(GuiGraphicsExtractor drawContext) {
 		int colorOffset = (int) ((System.currentTimeMillis() / 75) % 100);
 		if (colorOffset > 50)
 			colorOffset = 50 - (colorOffset - 50);
@@ -247,19 +243,96 @@ public abstract class WindowScreen extends Screen {
 		// smooth
 		colorOffset = (int) (-(Math.cos(Math.PI * (colorOffset / 50d)) - 1) / 2 * 50);
 
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+		// 26.3: Tesselator/BufferBuilder are gone from GUI code; a vertical gradient is the closest built-in.
+		drawContext.fillGradient(0, 0, width, height + 16, 0xff000000 | (30 + colorOffset / 3) << 16 | 20 << 8 | 80, 0xff000000 | (105 + colorOffset) << 16 | 54 << 8 | 189);
+	}
 
-		Tessellator tessellator = Tessellator.getInstance();
-		BufferBuilder bufferBuilder = Tessellator.getInstance().getBuffer();
-		bufferBuilder.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-		bufferBuilder.vertex(width, 0, 0).color(30, 20, 80, 255).next();
-		bufferBuilder.vertex(0, 0, 0).color(30 + colorOffset / 3, 20, 80, 255).next();
-		bufferBuilder.vertex(0, height + 16, 0).color(90, 54, 159, 255).next();
-		bufferBuilder.vertex(width, height + 16, 0).color(105 + colorOffset, 54, 189, 255).next();
-		tessellator.draw();
+	// ---- 26.3 adapter -------------------------------------------------------------------------
+	// Minecraft 26.3 calls these. They hand over to BleachHack's own methods above, which keep their
+	// 1.20 shapes (render, mouseClicked(x, y, button), keyPressed(key, scanCode, mods), ...).
+	// The last event is kept so those methods can still pass it on to Minecraft's own handling.
 
-		RenderSystem.disableBlend();
+	private MouseButtonEvent lastClick;
+	private boolean lastDoubleClick;
+	private MouseButtonEvent lastRelease;
+	private KeyEvent lastKey;
+	private CharacterEvent lastChar;
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		render(graphics, mouseX, mouseY, delta);
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		lastClick = event;
+		lastDoubleClick = doubleClick;
+		return mouseClicked(event.x(), event.y(), toOldButton(event.button()));
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		lastRelease = event;
+		return mouseReleased(event.x(), event.y(), toOldButton(event.button()));
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		lastKey = event;
+		return keyPressed(event.key(), event.keycode(), event.modifiers());
+	}
+
+	@Override
+	public boolean charTyped(CharacterEvent event) {
+		lastChar = event;
+		return charTyped((char) event.codepoint(), 0);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		return mouseScrolled(mouseX, mouseY, scrollY);
+	}
+
+	/** BleachHack's scroll handler (1.20 shape). */
+	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+		return false;
+	}
+
+	@Override
+	public boolean isPauseScreen() {
+		return shouldPause();
+	}
+
+	/** BleachHack's name for isPauseScreen. */
+	public boolean shouldPause() {
+		return true;
+	}
+
+	/**
+	 * 26.3 numbers mouse buttons the SDL way: left = 1, middle = 2, right = 3.
+	 * BleachHack uses the old GLFW numbers: left = 0, right = 1, middle = 2.
+	 */
+	public static int toOldButton(int sdlButton) {
+		return switch (sdlButton) {
+			case 1 -> 0;
+			case 3 -> 1;
+			case 2 -> 2;
+			default -> sdlButton - 1;
+		};
+	}
+
+	/** The reverse of toOldButton, for handing a click to a Minecraft widget. */
+	public static int toNewButton(int oldButton) {
+		return switch (oldButton) {
+			case 0 -> 1;
+			case 1 -> 3;
+			case 2 -> 2;
+			default -> oldButton + 1;
+		};
+	}
+
+	/** Colours in 26.3 are ARGB: a colour with no alpha (like 0xf0f0f0) is fully transparent. This makes it opaque. */
+	public static int argb(int color) {
+		return (color & 0xff000000) == 0 ? color | 0xff000000 : color;
 	}
 }

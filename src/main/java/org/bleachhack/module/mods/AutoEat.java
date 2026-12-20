@@ -8,6 +8,11 @@
  */
 package org.bleachhack.module.mods;
 
+import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+import net.minecraft.world.item.component.Consumable;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.component.DataComponents;
 import org.bleachhack.event.events.EventTick;
 import org.bleachhack.eventbus.BleachSubscribe;
 import org.bleachhack.module.Module;
@@ -16,10 +21,9 @@ import org.bleachhack.setting.module.SettingSlider;
 import org.bleachhack.setting.module.SettingToggle;
 import org.bleachhack.util.InventoryUtils;
 
-import net.minecraft.entity.effect.StatusEffectCategory;
-import net.minecraft.item.FoodComponent;
-import net.minecraft.item.FoodComponents;
-import net.minecraft.util.Hand;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.InteractionHand;
 
 public class AutoEat extends Module {
 
@@ -39,19 +43,19 @@ public class AutoEat extends Module {
 
 	@Override
 	public void onDisable(boolean inWorld) {
-		mc.options.useKey.setPressed(false);
+		mc.options.keyUse.setDown(false);
 
 		super.onDisable(inWorld);
 	}
 
 	@BleachSubscribe
 	public void onTick(EventTick event) {
-		if (eating && mc.options.useKey.isPressed() && !mc.player.isUsingItem()) {
+		if (eating && mc.options.keyUse.isDown() && !mc.player.isUsingItem()) {
 			eating = false;
-			mc.options.useKey.setPressed(false);
+			mc.options.keyUse.setDown(false);
 		}
 
-		if (getSetting(0).asToggle().getState() && mc.player.getHungerManager().getFoodLevel() <= getSetting(0).asToggle().getChild(0).asSlider().getValueInt()) {
+		if (getSetting(0).asToggle().getState() && mc.player.getFoodData().getFoodLevel() <= getSetting(0).asToggle().getChild(0).asSlider().getValueInt()) {
 			startEating();
 		} else if (getSetting(1).asToggle().getState() && (int) mc.player.getHealth() + (int) mc.player.getAbsorptionAmount() <= getSetting(1).asToggle().getChild(0).asSlider().getValueInt()) {
 			startEating();
@@ -67,18 +71,20 @@ public class AutoEat extends Module {
 		int slot = -1;
 		int hunger = -1;
 		for (int s: InventoryUtils.getInventorySlots(true)) {
-			FoodComponent food = mc.player.getInventory().getStack(s).getItem().getFoodComponent();
+			// 26.3: food is an item component; golden apples and chorus fruit are told apart by item.
+			ItemStack stack = mc.player.getInventory().getItem(s);
+			FoodProperties food = stack.get(DataComponents.FOOD);
 
 			if (food == null)
 				continue;
 
-			int h = preferGapples && (food == FoodComponents.GOLDEN_APPLE || food == FoodComponents.ENCHANTED_GOLDEN_APPLE)
-					? Integer.MAX_VALUE : food.getHunger();
+			boolean gapple = stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE);
+			int h = preferGapples && gapple ? Integer.MAX_VALUE : food.nutrition();
 
 			if (h <= hunger
-					|| (!gapples && (food == FoodComponents.GOLDEN_APPLE || food == FoodComponents.ENCHANTED_GOLDEN_APPLE))
-					|| (!chorus && food == FoodComponents.CHORUS_FRUIT)
-					|| (!poison && isPoisonous(food)))
+					|| (!gapples && gapple)
+					|| (!chorus && stack.is(Items.CHORUS_FRUIT))
+					|| (!poison && isPoisonous(stack)))
 				continue;
 
 			slot = s;
@@ -86,9 +92,9 @@ public class AutoEat extends Module {
 		}
 
 		if (hunger != -1) {
-			if (slot == mc.player.getInventory().selectedSlot || slot == 40) {
-				mc.options.useKey.setPressed(true);
-				mc.interactionManager.interactItem(mc.player, slot == 40 ? Hand.OFF_HAND : Hand.MAIN_HAND);
+			if (slot == mc.player.getInventory().getSelectedSlot() || slot == 40) {
+				mc.options.keyUse.setDown(true);
+				mc.gameMode.useItem(mc.player, slot == 40 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
 				eating = true;
 			} else {
 				InventoryUtils.selectSlot(slot);
@@ -96,7 +102,10 @@ public class AutoEat extends Module {
 		}
 	}
 
-	private boolean isPoisonous(FoodComponent food) {
-		return food.getStatusEffects().stream().anyMatch(e -> e.getFirst().getEffectType().getCategory() == StatusEffectCategory.HARMFUL);
+	private boolean isPoisonous(ItemStack stack) {
+		Consumable consumable = stack.get(DataComponents.CONSUMABLE);
+		return consumable != null && consumable.onConsumeEffects().stream()
+				.anyMatch(e -> e instanceof ApplyStatusEffectsConsumeEffect apply
+						&& apply.effects().stream().anyMatch(i -> i.getEffect().value().getCategory() == MobEffectCategory.HARMFUL));
 	}
 }

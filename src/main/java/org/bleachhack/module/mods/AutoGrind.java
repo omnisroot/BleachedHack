@@ -1,5 +1,6 @@
 package org.bleachhack.module.mods;
 
+import org.bleachhack.util.world.EnchantUtils;
 import org.bleachhack.event.events.EventTick;
 import org.bleachhack.eventbus.BleachSubscribe;
 import org.bleachhack.module.Module;
@@ -7,12 +8,12 @@ import org.bleachhack.module.ModuleCategory;
 import org.bleachhack.setting.module.SettingItemList;
 import org.bleachhack.util.BleachLogger;
 
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.GrindstoneScreenHandler;
-import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.ContainerInput;
 
 public class AutoGrind extends Module {
 
@@ -33,23 +34,23 @@ public class AutoGrind extends Module {
 
 	@BleachSubscribe
 	public void onTick(EventTick event) {
-		if (!(mc.player.currentScreenHandler instanceof GrindstoneScreenHandler))
+		if (!(mc.player.containerMenu instanceof GrindstoneMenu))
 			return;
 
-		GrindstoneScreenHandler handler = (GrindstoneScreenHandler) mc.player.currentScreenHandler;
+		GrindstoneMenu handler = (GrindstoneMenu) mc.player.containerMenu;
 
 		// if there's already an item in the grindstone, don't do anything
-		if (!(handler.getSlot(0).getStack().isEmpty() && handler.getSlot(1).getStack().isEmpty()))
+		if (!(handler.getSlot(0).getItem().isEmpty() && handler.getSlot(1).getItem().isEmpty()))
 			return;
 
 		for (int slot = 3; slot <= 38; slot++) {
-			ItemStack stack = handler.getSlot(slot).getStack();
+			ItemStack stack = handler.getSlot(slot).getItem();
 			// if this is one of the items on our list
 			if (shouldGrind(stack)) {
 				// if item has grindable enchants
 				if (canGrind(stack)) {
 					// shift-click item into gridstone slot
-					mc.interactionManager.clickSlot(handler.syncId, slot, 0, SlotActionType.QUICK_MOVE, mc.player);
+					mc.gameMode.handleContainerInput(handler.containerId, slot, 0, ContainerInput.QUICK_MOVE, mc.player);
 					// grind
 					doGrind(handler, slot);
 					// wait til next tick before grinding another one
@@ -70,27 +71,23 @@ public class AutoGrind extends Module {
 		return (enchants - curses > 0);
 	}
 
-	private void doGrind(GrindstoneScreenHandler handler, int destinationSlot) {
+	private void doGrind(GrindstoneMenu handler, int destinationSlot) {
 		// pick up from grindstone output slot (2)
-		mc.interactionManager.clickSlot(handler.syncId, 2, 0, SlotActionType.PICKUP, mc.player);
+		mc.gameMode.handleContainerInput(handler.containerId, 2, 0, ContainerInput.PICKUP, mc.player);
 		// click the original slot to put the de-enchanted item back
-		mc.interactionManager.clickSlot(handler.syncId, destinationSlot, 0, SlotActionType.PICKUP, mc.player);
+		mc.gameMode.handleContainerInput(handler.containerId, destinationSlot, 0, ContainerInput.PICKUP, mc.player);
 	}
 
 	private int getEnchantCount(ItemStack stack) {
 		// get the number of entries from EnchantmentHelper.get(stack)
-		return EnchantmentHelper.get(stack).size();
+		return stack.getEnchantments().size();
 	}
 
 	private int getCurseCount(ItemStack stack) {
 		// needed as EnchantmentHelper's curse checks are bugged for Enchanted Books
 		int curses = 0;
-		if (EnchantmentHelper.get(stack).containsKey(Enchantments.BINDING_CURSE)) {
-			curses += EnchantmentHelper.get(stack).get(Enchantments.BINDING_CURSE);
-		}
-		if (EnchantmentHelper.get(stack).containsKey(Enchantments.VANISHING_CURSE)) {
-			curses += EnchantmentHelper.get(stack).get(Enchantments.VANISHING_CURSE);
-		}
+		curses += EnchantUtils.level(Enchantments.BINDING_CURSE, stack);
+		curses += EnchantUtils.level(Enchantments.VANISHING_CURSE, stack);
 		return curses;
 	}
 }

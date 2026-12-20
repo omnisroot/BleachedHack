@@ -8,9 +8,9 @@
  */
 package org.bleachhack.event.events;
 
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.world.entity.Entity;
 import org.bleachhack.event.Event;
 
 public class EventEntityRender extends Event {
@@ -18,35 +18,35 @@ public class EventEntityRender extends Event {
 	public static class Single extends EventEntityRender {
 
 		protected Entity entity;
-		protected MatrixStack matrices;
-		protected VertexConsumerProvider vertex;
+		protected PoseStack matrices;
+		protected SubmitNodeCollector collector;
 
 		public Entity getEntity() {
 			return entity;
 		}
 
-		public MatrixStack getMatrix() {
+		public PoseStack getMatrix() {
 			return matrices;
 		}
 
-		public VertexConsumerProvider getVertex() {
-			return vertex;
+		public SubmitNodeCollector getCollector() {
+			return collector;
 		}
 
 		public static class Pre extends Single {
 
-			public Pre(Entity entity, MatrixStack matrices, VertexConsumerProvider vertex) {
+			public Pre(Entity entity, PoseStack matrices, SubmitNodeCollector collector) {
 				this.entity = entity;
 				this.matrices = matrices;
-				this.vertex = vertex;
+				this.collector = collector;
 			}
 
-			public void setMatrix(MatrixStack matrices) {
+			public void setCollector(SubmitNodeCollector collector) {
+				this.collector = collector;
+			}
+
+			public void setMatrix(PoseStack matrices) {
 				this.matrices = matrices;
-			}
-
-			public void setVertex(VertexConsumerProvider vertex) {
-				this.vertex = vertex;
 			}
 
 			public void setEntity(Entity entity) {
@@ -56,27 +56,35 @@ public class EventEntityRender extends Event {
 
 		public static class Post extends Single {
 
-			public Post(Entity entity, MatrixStack matrices, VertexConsumerProvider vertex) {
+			public Post(Entity entity, PoseStack matrices, SubmitNodeCollector collector) {
 				this.entity = entity;
 				this.matrices = matrices;
-				this.vertex = vertex;
+				this.collector = collector;
+			}
+
+			public void setCollector(SubmitNodeCollector collector) {
+				this.collector = collector;
 			}
 		}
 
 		public static class Label extends Single {
 
-			public Label(Entity entity, MatrixStack matrices, VertexConsumerProvider vertex) {
+			public Label(Entity entity, PoseStack matrices, SubmitNodeCollector collector) {
 				this.entity = entity;
 				this.matrices = matrices;
-				this.vertex = vertex;
+				this.collector = collector;
 			}
 
-			public void setMatrix(MatrixStack matrices) {
+			public void setCollector(SubmitNodeCollector collector) {
+				this.collector = collector;
+			}
+
+			public void setMatrix(PoseStack matrices) {
 				this.matrices = matrices;
 			}
 
-			public void setVertex(VertexConsumerProvider vertex) {
-				this.vertex = vertex;
+			public void setEntity(Entity entity) {
+				this.entity = entity;
 			}
 		}
 	}

@@ -16,7 +16,7 @@ import org.bleachhack.setting.module.SettingSlider;
 import org.bleachhack.setting.module.SettingToggle;
 import org.bleachhack.util.BleachQueue;
 
-import net.minecraft.client.gui.screen.DeathScreen;
+import net.minecraft.client.gui.screens.DeathScreen;
 
 public class AutoRespawn extends Module {
 
@@ -34,9 +34,9 @@ public class AutoRespawn extends Module {
 					BleachQueue.add("autorespawn", () -> {});
 				}
 
-				BleachQueue.add("autorespawn", () -> mc.player.requestRespawn());
+				BleachQueue.add("autorespawn", () -> mc.player.respawn());
 			} else {
-				mc.player.requestRespawn();
+				mc.player.respawn();
 			}
 		}
 	}

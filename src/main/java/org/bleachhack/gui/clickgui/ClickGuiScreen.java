@@ -8,11 +8,11 @@
  */
 package org.bleachhack.gui.clickgui;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
 import org.apache.commons.lang3.ArrayUtils;
 import org.bleachhack.gui.clickgui.window.ClickGuiWindow;
 import org.bleachhack.gui.clickgui.window.ClickGuiWindow.Tooltip;
@@ -33,8 +33,9 @@ public abstract class ClickGuiScreen extends WindowScreen {
 	protected int mwScroll = 0;
 	
 	private int warningOpacity;
+	private String warningText = "UI not available on the main menu!";
 
-	public ClickGuiScreen(Text title) {
+	public ClickGuiScreen(Component title) {
 		super(title);
 	}
 	
@@ -50,8 +51,8 @@ public abstract class ClickGuiScreen extends WindowScreen {
 		return false;
 	}
 
-	public void render(DrawContext drawContext, int mouseX, int mouseY, float delta) {
-		this.renderBackground(drawContext, mouseX, mouseY, delta);
+	public void render(GuiGraphicsExtractor drawContext, int mouseX, int mouseY, float delta) {
+		// 26.3: Minecraft draws the screen background itself (extractBackground).
 
 		for (Window w : getWindows()) {
 			if (w instanceof ClickGuiWindow) {
@@ -61,8 +62,8 @@ public abstract class ClickGuiScreen extends WindowScreen {
 
 		super.render(drawContext, mouseX, mouseY, delta);
 
-		drawContext.getMatrices().push();
-		drawContext.getMatrices().translate(0, 0, 250);
+		// 26.3: no z-offset in 2D; a new stratum draws the tooltips on top of the windows.
+		drawContext.nextStratum();
 
 		for (Window w : getWindows()) {
 			if (w instanceof ClickGuiWindow) {
@@ -88,10 +89,10 @@ public abstract class ClickGuiScreen extends WindowScreen {
 						int start = tooltipY - lines.size() * 10;
 						for (int l = 0; l < lines.size(); l++) {
 							drawContext.fill(tooltip.x, start + (l * 10) - 1,
-									tooltip.x + textRenderer.getWidth(lines.get(l)) + 3,
+									tooltip.x + font.width(lines.get(l)) + 3,
 									start + (l * 10) + 9, 0xff000000);
 
-							drawContext.drawTextWithShadow(textRenderer, lines.get(l), tooltip.x + 2, start + (l * 10), -1);
+							drawContext.text(font, lines.get(l), tooltip.x + 2, start + (l * 10), -1);
 						}
 
 						tooltipY -= lines.size() * 10;
@@ -105,16 +106,13 @@ public abstract class ClickGuiScreen extends WindowScreen {
 		Window.fill(drawContext, width / 2 + 2, -1, width / 2 + 50, 12,
 				mouseX >= width / 2 + 2 && mouseX <= width / 2 + 50 && mouseY >= 0 && mouseY <= 12 ? 0x60b070f0 : 0x60606090);
 
-		drawContext.drawTextWithShadow(textRenderer, "Modules", width / 2 - 26, 2, 0xf0f0f0);
-		drawContext.drawTextWithShadow(textRenderer, "UI", width / 2 + 26, 2, 0xf0f0f0);
+		drawContext.text(font, "Modules", width / 2 - 26, 2, WindowScreen.argb(0xf0f0f0));
+		drawContext.text(font, "UI", width / 2 + 26, 2, WindowScreen.argb(0xf0f0f0));
 		
 		if (warningOpacity > 3) {
-			drawContext.drawTextWithShadow(textRenderer, "UI not available on the main menu!", width / 2, 17,
-					warningOpacity > 255 ? 0xd14a3b : (warningOpacity << 24) | 0xd14a3b);
+			drawContext.text(font, warningText, width / 2 - font.width(warningText) / 2, 17, WindowScreen.argb(warningOpacity > 255 ? 0xd14a3b : (warningOpacity << 24) | 0xd14a3b));
 			warningOpacity -= 3;
 		}
-
-		drawContext.getMatrices().pop();
 
 		lmDown = false;
 		rmDown = false;
@@ -125,11 +123,13 @@ public abstract class ClickGuiScreen extends WindowScreen {
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
 		if (button == 0) {
 			if (mouseX >= width / 2 - 50 && mouseX <= width / 2 - 2 && mouseY >= 0 && mouseY <= 12) {
-				client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1f));
+				minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
 				tryOpen(ModuleClickGuiScreen.INSTANCE);
 			} else if (mouseX >= width / 2 + 2 && mouseX <= width / 2 + 50 && mouseY >= 0 && mouseY <= 12) {
-				client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1f));
-				tryOpen(UIClickGuiScreen.INSTANCE);
+				minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
+				// PARKED(26.3): the UI tab (HUD editor) isn't ported yet; opening it crashes.
+				warningText = "UI tab isn't ported to 26.3 yet!";
+				warningOpacity = 500;
 			} else {
 				lmDown = true;
 				lmHeld = true;
@@ -154,12 +154,12 @@ public abstract class ClickGuiScreen extends WindowScreen {
 
 	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
 		mwScroll = (int) amount;
-		return super.mouseScrolled(mouseX, mouseY, amount, amount);
+		return super.mouseScrolled(mouseX, mouseY, amount);
 	}
 	
 	private void tryOpen(Screen screen) {
-		if (client.world != null) {
-			client.setScreen(screen);
+		if (minecraft.level != null) {
+			minecraft.gui.setScreen(screen);
 		} else {
 			warningOpacity = 500;
 		}

@@ -8,10 +8,8 @@
  */
 package org.bleachhack.module.mods;
 
-import java.io.IOException;
 
 import org.bleachhack.BleachHack;
-import org.bleachhack.event.events.EventEntityRender;
 import org.bleachhack.event.events.EventWorldRender;
 import org.bleachhack.eventbus.BleachSubscribe;
 import org.bleachhack.module.Module;
@@ -22,34 +20,25 @@ import org.bleachhack.setting.module.SettingSlider;
 import org.bleachhack.setting.module.SettingToggle;
 import org.bleachhack.util.render.Renderer;
 import org.bleachhack.util.render.color.QuadColor;
-import org.bleachhack.util.shader.BleachCoreShaders;
-import org.bleachhack.util.shader.ColorVertexConsumerProvider;
-import org.bleachhack.util.shader.ShaderEffectWrapper;
-import org.bleachhack.util.shader.ShaderLoader;
 import org.bleachhack.util.world.EntityUtils;
 
-import com.google.gson.JsonSyntaxException;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.decoration.EndCrystalEntity;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.vehicle.AbstractMinecartEntity;
-import net.minecraft.entity.vehicle.BoatEntity;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.boat.Boat;
 
 public class ESP extends Module {
 
-	private ShaderEffectWrapper shader;
-	private ColorVertexConsumerProvider colorVertexer;
-
 	public ESP() {
 		super("ESP", KEY_UNBOUND, ModuleCategory.RENDER, "Highlights Entities in the world.",
-				new SettingMode("Render", "Shader", "Box").withDesc("The Render mode."),
+				new SettingMode("Render", "Shader", "AABB").withDesc("The Render mode."),
 				new SettingSlider("ShaderFill", 1, 255, 50, 0).withDesc("How opaque the fill on shader mode should be."),
-				new SettingSlider("Box", 0, 5, 2, 1).withDesc("How thick the box outline should be."),
+				new SettingSlider("AABB", 0, 5, 2, 1).withDesc("How thick the box outline should be."),
 				new SettingSlider("BoxFill", 0, 255, 50, 0).withDesc("How opaque the fill on box mode should be."),
 
 				new SettingToggle("Players", true).withDesc("Highlights Players.").withChildren(
@@ -73,46 +62,16 @@ public class ESP extends Module {
 
 				new SettingToggle("Armorstands", false).withDesc("Highlights armor stands.").withChildren(
 						new SettingColor("Color", 160, 150, 50).withDesc("Outline color for armor stands.")));
-		
-		try {
-			shader = new ShaderEffectWrapper(
-					ShaderLoader.loadEffect(mc.getFramebuffer(), new Identifier("bleachhack", "shaders/post/entity_outline.json")));
-			
-			colorVertexer = new ColorVertexConsumerProvider(shader.getFramebuffer("main"), BleachCoreShaders::getColorOverlayShader);
-		} catch (JsonSyntaxException | IOException e) {
-			throw new RuntimeException("Failed to initialize ESP Shader! loaded too early?", e);
-		}
-	}
-
-	@BleachSubscribe
-	public void onWorldRender(EventWorldRender.Pre event) {
-		shader.prepare();
-		shader.clearFramebuffer("main");
-	}
-
-	@BleachSubscribe
-	public void onEntityRender(EventEntityRender.Single.Pre event) {
-		if (getSetting(0).asMode().getMode() != 0)
-			return;
-
-		int[] color = getColor(event.getEntity());
-
-		if (color != null) {
-			event.setVertex(colorVertexer.createDualProvider(event.getVertex(), color[0], color[1], color[2], getSetting(1).asSlider().getValueInt()));
-		}
 	}
 
 	@BleachSubscribe
 	public void onWorldRender(EventWorldRender.Post event) {
-		if (getSetting(0).asMode().getMode() == 0) {
-			colorVertexer.draw();
-			shader.render();
-			shader.drawFramebufferToMain("main");
-		} else {
+		{
+			// 26.3: the model-glow shader isn't ported; both modes draw boxes.
 			float width = getSetting(2).asSlider().getValueFloat();
 			int fill = getSetting(3).asSlider().getValueInt();
 
-			for (Entity e: mc.world.getEntities()) {
+			for (Entity e: mc.level.entitiesForRendering()) {
 				int[] color = getColor(e);
 
 				if (color != null) {
@@ -130,7 +89,7 @@ public class ESP extends Module {
 		if (e == mc.player)
 			return null;
 
-		if (e instanceof PlayerEntity && getSetting(4).asToggle().getState()) {
+		if (e instanceof Player && getSetting(4).asToggle().getState()) {
 			return getSetting(4).asToggle().getChild(BleachHack.friendMang.has(e) ? 1 : 0).asColor().getRGBArray();
 		} else if (e instanceof Monster && getSetting(5).asToggle().getState()) {
 			return getSetting(5).asToggle().getChild(0).asColor().getRGBArray();
@@ -138,11 +97,11 @@ public class ESP extends Module {
 			return getSetting(6).asToggle().getChild(0).asColor().getRGBArray();
 		} else if (e instanceof ItemEntity && getSetting(7).asToggle().getState()) {
 			return getSetting(7).asToggle().getChild(0).asColor().getRGBArray();
-		} else if (e instanceof EndCrystalEntity && getSetting(8).asToggle().getState()) {
+		} else if (e instanceof EndCrystal && getSetting(8).asToggle().getState()) {
 			return getSetting(8).asToggle().getChild(0).asColor().getRGBArray();
-		} else if ((e instanceof BoatEntity || e instanceof AbstractMinecartEntity) && getSetting(9).asToggle().getState()) {
+		} else if ((e instanceof Boat || e instanceof AbstractMinecart) && getSetting(9).asToggle().getState()) {
 			return getSetting(9).asToggle().getChild(0).asColor().getRGBArray();
-		} else if (e instanceof ArmorStandEntity && getSetting(10).asToggle().getState()) {
+		} else if (e instanceof ArmorStand && getSetting(10).asToggle().getState()) {
 			return getSetting(10).asToggle().getChild(0).asColor().getRGBArray();
 		}
 

@@ -3,6 +3,7 @@
  */
 package org.bleachhack.module.mods;
 
+import org.bleachhack.util.world.EnchantUtils;
 import java.util.Comparator;
 
 import org.bleachhack.event.events.EventTick;
@@ -12,11 +13,11 @@ import org.bleachhack.module.ModuleCategory;
 import org.bleachhack.setting.module.SettingMode;
 import org.bleachhack.util.InventoryUtils;
 
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.projectile.FishingBobberEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.Hand;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.InteractionHand;
 
 public class AutoFish extends Module {
 
@@ -38,15 +39,15 @@ public class AutoFish extends Module {
 
 	@BleachSubscribe
 	public void onTick(EventTick event) {
-		if (mc.player.fishHook != null) {
+		if (mc.player.fishing != null) {
 			threwRod = false;
 
-			boolean caughtFish = mc.player.fishHook.getDataTracker().get(FishingBobberEntity.CAUGHT_FISH);
+			boolean caughtFish = mc.player.fishing.getEntityData().get(FishingHook.DATA_BITING);
 			if (!reeledFish && caughtFish) {
-				Hand hand = getHandWithRod();
+				InteractionHand hand = getHandWithRod();
 				if (hand != null) {
 					// reel back
-					mc.interactionManager.interactItem(mc.player, hand);
+					mc.gameMode.useItem(mc.player, hand);
 					reeledFish = true;
 					return;
 				}
@@ -55,33 +56,33 @@ public class AutoFish extends Module {
 			}
 		}
 
-		if (!threwRod && mc.player.fishHook == null && getSetting(0).asMode().getMode() != 2) {
-			Hand newHand = getSetting(0).asMode().getMode() == 1 ? InventoryUtils.selectSlot(getBestRodSlot()) : getHandWithRod();
+		if (!threwRod && mc.player.fishing == null && getSetting(0).asMode().getMode() != 2) {
+			InteractionHand newHand = getSetting(0).asMode().getMode() == 1 ? InventoryUtils.selectSlot(getBestRodSlot()) : getHandWithRod();
 			if (newHand != null) {
 				// throw again
-				mc.interactionManager.interactItem(mc.player, newHand);
+				mc.gameMode.useItem(mc.player, newHand);
 				threwRod = true;
 				reeledFish = false;
 			}
 		}
 	}
 
-	private Hand getHandWithRod() {
-		return mc.player.getMainHandStack().getItem() == Items.FISHING_ROD ? Hand.MAIN_HAND
-				: mc.player.getOffHandStack().getItem() == Items.FISHING_ROD ? Hand.OFF_HAND
+	private InteractionHand getHandWithRod() {
+		return mc.player.getMainHandItem().getItem() == Items.FISHING_ROD ? InteractionHand.MAIN_HAND
+				: mc.player.getOffhandItem().getItem() == Items.FISHING_ROD ? InteractionHand.OFF_HAND
 						: null;
 	}
 
 	private int getBestRodSlot() {
 		int slot = InventoryUtils.getSlot(true, true, Comparator.comparingInt(i -> {
-			ItemStack is = mc.player.getInventory().getStack(i);
+			ItemStack is = mc.player.getInventory().getItem(i);
 			if (is.getItem() != Items.FISHING_ROD)
 				return -1;
 
-			return EnchantmentHelper.get(is).values().stream().mapToInt(Integer::intValue).sum();
+			return EnchantUtils.totalLevels(is);
 		}));
 
-		if (mc.player.getInventory().getStack(slot).getItem() == Items.FISHING_ROD) {
+		if (mc.player.getInventory().getItem(slot).getItem() == Items.FISHING_ROD) {
 			return slot;
 		}
 

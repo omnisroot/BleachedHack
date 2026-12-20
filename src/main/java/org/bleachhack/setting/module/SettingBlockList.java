@@ -12,17 +12,16 @@ import java.util.Collection;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.bleachhack.setting.SettingDataHandlers;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 
-import net.minecraft.block.Block;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.Items;
-import net.minecraft.text.Text;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.Items;
+import net.minecraft.network.chat.Component;
 
 public class SettingBlockList extends SettingList<Block> {
 
@@ -36,31 +35,30 @@ public class SettingBlockList extends SettingList<Block> {
 
 	private static Collection<Block> getAllBlocks(Predicate<Block> filter) {
 		return filter == null
-				? Registries.BLOCK.stream().collect(Collectors.toList())
-						: Registries.BLOCK.stream().filter(filter).collect(Collectors.toList());
+				? BuiltInRegistries.BLOCK.stream().collect(Collectors.toList())
+						: BuiltInRegistries.BLOCK.stream().filter(filter).collect(Collectors.toList());
 	}
 
 	@Override
-	public void renderItem(MinecraftClient mc, DrawContext drawContext, Block item, int x, int y, int w, int h) {
+	public void renderItem(Minecraft mc, GuiGraphicsExtractor drawContext, Block item, int x, int y, int w, int h) {
 		if (item == null || item.asItem() == Items.AIR) {
 			super.renderItem(mc, drawContext, item, x, y, w, h);
 		} else {
-			RenderSystem.getModelViewStack().push();
+			drawContext.pose().pushMatrix();
 
 			float scale = (h - 2) / 16f;
 			float offset = 1f / scale;
 
-			RenderSystem.getModelViewStack().scale(scale, scale, 1f);
+			drawContext.pose().scale(scale, scale);
 
-			drawContext.drawItem(new ItemStack(item.asItem()), (int) ((x + 1) * offset), (int) ((y + 1) * offset));
+			drawContext.item(new ItemStack(item.asItem()), (int) ((x + 1) * offset), (int) ((y + 1) * offset));
 
-			RenderSystem.getModelViewStack().pop();
-			RenderSystem.applyModelViewMatrix();
+			drawContext.pose().popMatrix();
 		}
 	}
 
 	@Override
-	public Text getName(Block item) {
+	public Component getName(Block item) {
 		return item.getName();
 	}
 }

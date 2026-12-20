@@ -1,15 +1,15 @@
 package org.bleachhack.gui.window.widget;
 
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.RotationAxis;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.MultiBufferSource;
+import net.minecraft.network.chat.Component;
+import com.mojang.math.Axis;
 
 public class WindowTextWidget extends WindowWidget {
 
-	private Text text;
+	private Component text;
 	private float scale;
 	public boolean shadow;
 	public int color;
@@ -20,7 +20,7 @@ public class WindowTextWidget extends WindowWidget {
 		this(text, shadow, TextAlign.LEFT, x, y, color);
 	}
 
-	public WindowTextWidget(Text text, boolean shadow, int x, int y, int color) {
+	public WindowTextWidget(Component text, boolean shadow, int x, int y, int color) {
 		this(text, shadow, TextAlign.LEFT, x, y, color);
 	}
 
@@ -28,20 +28,20 @@ public class WindowTextWidget extends WindowWidget {
 		this(text, shadow, align, 1f, x, y, color);
 	}
 
-	public WindowTextWidget(Text text, boolean shadow, TextAlign align, int x, int y, int color) {
+	public WindowTextWidget(Component text, boolean shadow, TextAlign align, int x, int y, int color) {
 		this(text, shadow, align, 1f, x, y, color);
 	}
 
 	public WindowTextWidget(String text, boolean shadow, TextAlign align, float scale, int x, int y, int color) {
-		this(Text.literal(text), shadow, align, scale, x, y, color);
+		this(Component.literal(text), shadow, align, scale, x, y, color);
 	}
 
-	public WindowTextWidget(Text text, boolean shadow, TextAlign align, float scale, int x, int y, int color) {
+	public WindowTextWidget(Component text, boolean shadow, TextAlign align, float scale, int x, int y, int color) {
 		this(text, shadow, align, scale, 0f, x, y, color);
 	}
 
-	public WindowTextWidget(Text text, boolean shadow, TextAlign align, float scale, float rotation, int x, int y, int color) {
-		super(x, y, x + mc.textRenderer.getWidth(text), (int) (y + 10 * scale));
+	public WindowTextWidget(Component text, boolean shadow, TextAlign align, float scale, float rotation, int x, int y, int color) {
+		super(x, y, x + mc.font.width(text), (int) (y + 10 * scale));
 		this.text = text;
 		this.shadow = shadow;
 		this.color = color;
@@ -51,38 +51,38 @@ public class WindowTextWidget extends WindowWidget {
 	}
 
 	@Override
-	public void render(DrawContext drawContext, int windowX, int windowY, int mouseX, int mouseY) {
+	public void render(GuiGraphicsExtractor drawContext, int windowX, int windowY, int mouseX, int mouseY) {
 		super.render(drawContext, windowX, windowY, mouseX, mouseY);
 
-		float offset = mc.textRenderer.getWidth(text) * align.offset * scale;
+		float offset = mc.font.width(text) * align.offset * scale;
 
-		drawContext.getMatrices().push();
-		drawContext.getMatrices().scale(scale, scale, 1f);
-		drawContext.getMatrices().translate((windowX + x1 - offset) / scale, (windowY + y1) / scale, 0);
-		drawContext.getMatrices().multiply(RotationAxis.POSITIVE_Z.rotationDegrees(rotation));
+		drawContext.pose().pushMatrix();
+		drawContext.pose().scale(scale, scale);
+		drawContext.pose().translate((windowX + x1 - offset) / scale, (windowY + y1) / scale);
+		drawContext.pose().multiply(Axis.ZP.rotationDegrees(rotation));
 
-		VertexConsumerProvider.Immediate immediate = VertexConsumerProvider.immediate(Tessellator.getInstance().getBuffer());
-		mc.textRenderer.draw(text, 0, 0, color, shadow, drawContext.getMatrices().peek().getPositionMatrix(), immediate, TextRenderer.TextLayerType.NORMAL, 0, 0xf000f0);
+		VertexConsumerProvider.Immediate immediate = VertexConsumerProvider.immediate(Tesselator.getInstance().getBuffer());
+		mc.font.draw(text, 0, 0, color, shadow, drawContext.pose().last().getPositionMatrix(), immediate, Font.TextLayerType.NORMAL, 0, 0xf000f0);
 		immediate.draw();
 
-		if (text.getStyle() != null && mc.currentScreen != null
+		if (text.getStyle() != null && mc.gui.screen() != null
 				&& mouseX >= windowX + x1 - offset && mouseX <= windowX + x2 - offset && mouseY >= windowY + y1 && mouseY <= windowY + y2) {
-			drawContext.getMatrices().push();
-			drawContext.getMatrices().translate(0, 0, 250);
+			drawContext.pose().pushMatrix();
+			drawContext.pose().translate(0, 0);
 			//((AccessorScreen) mc.currentScreen).callRenderTextHoverEffect(drawContext, text.getStyle(), mouseX - (windowX + x1 - (int) offset), mouseY - (windowY + y1));
-			drawContext.getMatrices().pop();
+			drawContext.pose().popMatrix();
 		}
 
-		drawContext.getMatrices().pop();
+		drawContext.pose().popMatrix();
 	}
 
-	public Text getText() {
+	public Component getText() {
 		return text;
 	}
 
-	public void setText(Text text) {
+	public void setText(Component text) {
 		this.text = text;
-		this.x2 = x1 + mc.textRenderer.getWidth(text);
+		this.x2 = x1 + mc.font.width(text);
 	}
 
 	public float getScale() {
@@ -91,7 +91,7 @@ public class WindowTextWidget extends WindowWidget {
 
 	public void setScale(float scale) {
 		this.scale = scale;
-		this.x2 = (int) (x1 + mc.textRenderer.getWidth(text) * scale);
+		this.x2 = (int) (x1 + mc.font.width(text) * scale);
 		this.y2 = (int) (y1 + 10 * scale);
 	}
 

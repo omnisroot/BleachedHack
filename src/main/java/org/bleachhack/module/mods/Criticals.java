@@ -13,15 +13,13 @@ import org.bleachhack.eventbus.BleachSubscribe;
 import org.bleachhack.module.Module;
 import org.bleachhack.module.ModuleCategory;
 import org.bleachhack.setting.module.SettingMode;
-import org.bleachhack.util.PlayerInteractEntityC2SUtils;
-import org.bleachhack.util.PlayerInteractEntityC2SUtils.InteractType;
 
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket.Mode;
-import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action;
+import net.minecraft.network.protocol.game.ServerboundAttackPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 
 /**
  * @author sl, Bleach
@@ -35,46 +33,44 @@ public class Criticals extends Module {
 
 	@BleachSubscribe
 	public void sendPacket(EventPacket.Send event) {
-		if (event.getPacket() instanceof PlayerInteractEntityC2SPacket) {
-			PlayerInteractEntityC2SPacket packet = (PlayerInteractEntityC2SPacket) event.getPacket();
-			if (PlayerInteractEntityC2SUtils.getInteractType(packet) == InteractType.ATTACK
-					&& PlayerInteractEntityC2SUtils.getEntity(packet) instanceof LivingEntity) {
-				sendCritPackets();
-			}
+		// 26.3: attacks are their own packet (ServerboundAttackPacket) with the target's id.
+		if (event.getPacket() instanceof ServerboundAttackPacket packet
+				&& mc.level.getEntity(packet.entityId()) instanceof LivingEntity) {
+			sendCritPackets();
 		}
 	}
 
 	private void sendCritPackets() {
-		if (mc.player.isClimbing() || mc.player.isTouchingWater()
-				|| mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.hasVehicle()) {
+		if (mc.player.onClimbable() || mc.player.isInWater()
+				|| mc.player.hasEffect(MobEffects.BLINDNESS) || mc.player.isPassenger()) {
 			return;
 		}
 
 		boolean sprinting = mc.player.isSprinting();
 		if (sprinting) {
 			mc.player.setSprinting(false);
-			mc.player.networkHandler.sendPacket(new ClientCommandC2SPacket(mc.player, Mode.STOP_SPRINTING));
+			mc.player.connection.send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING));
 		}
 
-		if (mc.player.isOnGround()) {
+		if (mc.player.onGround()) {
 			double x = mc.player.getX();
 			double y = mc.player.getY();
 			double z = mc.player.getZ();
 			if (getSetting(0).asMode().getMode() == 0) {
-				mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.PositionAndOnGround(x, y + 0.0633, z, false));
-				mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.PositionAndOnGround(x, y, z, false));
+				mc.player.connection.send(new ServerboundMovePlayerPacket.Pos(x, y + 0.0633, z, false, mc.player.horizontalCollision));
+				mc.player.connection.send(new ServerboundMovePlayerPacket.Pos(x, y, z, false, mc.player.horizontalCollision));
 			} else {
-				mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.PositionAndOnGround(x, y + 0.42, z, false));
-				mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.PositionAndOnGround(x, y + 0.65, z, false));
-				mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.PositionAndOnGround(x, y + 0.72, z, false));
-				mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.PositionAndOnGround(x, y + 0.53, z, false));
-				mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.PositionAndOnGround(x, y + 0.32, z, false));
+				mc.player.connection.send(new ServerboundMovePlayerPacket.Pos(x, y + 0.42, z, false, mc.player.horizontalCollision));
+				mc.player.connection.send(new ServerboundMovePlayerPacket.Pos(x, y + 0.65, z, false, mc.player.horizontalCollision));
+				mc.player.connection.send(new ServerboundMovePlayerPacket.Pos(x, y + 0.72, z, false, mc.player.horizontalCollision));
+				mc.player.connection.send(new ServerboundMovePlayerPacket.Pos(x, y + 0.53, z, false, mc.player.horizontalCollision));
+				mc.player.connection.send(new ServerboundMovePlayerPacket.Pos(x, y + 0.32, z, false, mc.player.horizontalCollision));
 			}
 		}
 
 		if (sprinting) {
 			mc.player.setSprinting(true);
-			mc.player.networkHandler.sendPacket(new ClientCommandC2SPacket(mc.player, Mode.START_SPRINTING));
+			mc.player.connection.send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.START_SPRINTING));
 		}
 	}
 }

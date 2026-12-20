@@ -8,6 +8,8 @@
  */
 package org.bleachhack.module.mods;
 
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.core.PositionAndRotation;
 import org.bleachhack.event.events.EventEntityControl;
 import org.bleachhack.event.events.EventPacket;
 import org.bleachhack.event.events.EventTick;
@@ -18,16 +20,16 @@ import org.bleachhack.setting.module.SettingSlider;
 import org.bleachhack.setting.module.SettingToggle;
 import org.bleachhack.util.world.WorldUtils;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ItemSteerable;
-import net.minecraft.entity.passive.LlamaEntity;
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
-import net.minecraft.network.packet.c2s.play.VehicleMoveC2SPacket;
-import net.minecraft.network.packet.s2c.play.EntityPassengersSetS2CPacket;
-import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ItemSteerable;
+import net.minecraft.world.entity.animal.equine.Llama;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
 public class EntityControl extends Module {
 
@@ -57,17 +59,17 @@ public class EntityControl extends Module {
 		Entity e = mc.player.getVehicle();
 		double speed = getSetting(0).asToggle().getChild(0).asSlider().getValue();
 
-		double forward = mc.player.forwardSpeed;
-		double strafe = mc.player.sidewaysSpeed;
-		float yaw = mc.player.getYaw();
+		double forward = mc.player.zza;
+		double strafe = mc.player.xxa;
+		float yaw = mc.player.getYRot();
 
-		e.setYaw(yaw);
-		if (e instanceof LlamaEntity) {
-			((LlamaEntity) e).headYaw = mc.player.headYaw;
+		e.setYRot(yaw);
+		if (e instanceof Llama) {
+			((Llama) e).yHeadRot = mc.player.yHeadRot;
 		}
 
 		if (getSetting(5).asToggle().getState() && forward == 0 && strafe == 0) {
-			e.setVelocity(new Vec3d(0, e.getVelocity().y, 0));
+			e.setDeltaMovement(new Vec3(0, e.getDeltaMovement().y, 0));
 		}
 
 		if (getSetting(0).asToggle().getState()) {
@@ -87,32 +89,32 @@ public class EntityControl extends Module {
 				strafe = 0.0D;
 			}
 
-			e.setVelocity(forward * speed * Math.cos(Math.toRadians(yaw + 90.0F)) + strafe * speed * Math.sin(Math.toRadians(yaw + 90.0F)),
-					e.getVelocity().y,
+			e.setDeltaMovement(forward * speed * Math.cos(Math.toRadians(yaw + 90.0F)) + strafe * speed * Math.sin(Math.toRadians(yaw + 90.0F)),
+					e.getDeltaMovement().y,
 					forward * speed * Math.sin(Math.toRadians(yaw + 90.0F)) - strafe * speed * Math.cos(Math.toRadians(yaw + 90.0F)));
 		}
 
 		if (getSetting(1).asToggle().getState()) {
-			if (mc.options.jumpKey.isPressed()) {
-				e.setVelocity(e.getVelocity().x, getSetting(1).asToggle().getChild(0).asSlider().getValue(), e.getVelocity().z);
+			if (mc.options.keyJump.isDown()) {
+				e.setDeltaMovement(e.getDeltaMovement().x, getSetting(1).asToggle().getChild(0).asSlider().getValue(), e.getDeltaMovement().z);
 			} else {
-				e.setVelocity(e.getVelocity().x, -getSetting(1).asToggle().getChild(1).asSlider().getValue(), e.getVelocity().z);
+				e.setDeltaMovement(e.getDeltaMovement().x, -getSetting(1).asToggle().getChild(1).asSlider().getValue(), e.getDeltaMovement().z);
 			}
 		}
 
 		if (getSetting(3).asToggle().getState()) {
-			BlockPos p = BlockPos.ofFloored(e.getPos());
-			if (!mc.world.getBlockState(p.down()).isReplaceable() && e.fallDistance > 0.01) {
-				e.setVelocity(e.getVelocity().x, -1, e.getVelocity().z);
+			BlockPos p = BlockPos.containing(e.position());
+			if (!mc.level.getBlockState(p.below()).canBeReplaced() && e.fallDistance > 0.01) {
+				e.setDeltaMovement(e.getDeltaMovement().x, -1, e.getDeltaMovement().z);
 			}
 		}
 
 		if (getSetting(4).asToggle().getState()) {
-			Vec3d vel = e.getVelocity().multiply(2);
-			if (WorldUtils.doesBoxCollide(e.getBoundingBox().offset(vel.x, 0, vel.z))) {
+			Vec3 vel = e.getDeltaMovement().scale(2);
+			if (WorldUtils.doesBoxCollide(e.getBoundingBox().move(vel.x, 0, vel.z))) {
 				for (int i = 2; i < 10; i++) {
-					if (!WorldUtils.doesBoxCollide(e.getBoundingBox().offset(vel.x / i, 0, vel.z / i))) {
-						e.setVelocity(vel.x / i / 2, vel.y, vel.z / i / 2);
+					if (!WorldUtils.doesBoxCollide(e.getBoundingBox().move(vel.x / i, 0, vel.z / i))) {
+						e.setDeltaMovement(vel.x / i / 2, vel.y, vel.z / i / 2);
 						break;
 					}
 				}
@@ -123,35 +125,36 @@ public class EntityControl extends Module {
 	@BleachSubscribe
 	public void onSendPacket(EventPacket.Send event) {
 		if (getSetting(6).asToggle().getState()) {
-			if (event.getPacket() instanceof VehicleMoveC2SPacket) {
-				VehicleMoveC2SPacket packet = (VehicleMoveC2SPacket) event.getPacket();
-				packet.yaw = getSetting(6).asToggle().getChild(0).asSlider().getValueFloat();
-				packet.pitch = getSetting(6).asToggle().getChild(1).asSlider().getValueFloat();
-			} else if (event.getPacket() instanceof PlayerMoveC2SPacket
-					&& mc.player.hasVehicle()
+			if (event.getPacket() instanceof ServerboundMoveVehiclePacket) {
+				ServerboundMoveVehiclePacket packet = (ServerboundMoveVehiclePacket) event.getPacket();
+				packet.movingTo = PositionAndRotation.of(packet.movingTo().position(),
+						getSetting(6).asToggle().getChild(0).asSlider().getValueFloat(),
+						getSetting(6).asToggle().getChild(1).asSlider().getValueFloat());
+			} else if (event.getPacket() instanceof ServerboundMovePlayerPacket
+					&& mc.player.isPassenger()
 					&& getSetting(6).asToggle().getChild(2).asToggle().getState()) {
-				PlayerMoveC2SPacket packet = (PlayerMoveC2SPacket) event.getPacket();
-				packet.yaw = getSetting(6).asToggle().getChild(0).asSlider().getValueFloat();
-				packet.pitch = getSetting(6).asToggle().getChild(1).asSlider().getValueFloat();
+				ServerboundMovePlayerPacket packet = (ServerboundMovePlayerPacket) event.getPacket();
+				packet.yRot = getSetting(6).asToggle().getChild(0).asSlider().getValueFloat();
+				packet.xRot = getSetting(6).asToggle().getChild(1).asSlider().getValueFloat();
 			}
 		}
 
-		if (getSetting(7).asToggle().getState() && event.getPacket() instanceof VehicleMoveC2SPacket && mc.player.hasVehicle()) {
-			mc.interactionManager.interactEntity(mc.player, mc.player.getVehicle(), Hand.MAIN_HAND);
+		if (getSetting(7).asToggle().getState() && event.getPacket() instanceof ServerboundMoveVehiclePacket && mc.player.isPassenger()) {
+			mc.gameMode.interact(mc.player, mc.player.getVehicle(), new EntityHitResult(mc.player.getVehicle()), InteractionHand.MAIN_HAND);
 		}
 	}
 
 	@BleachSubscribe
 	public void onReadPacket(EventPacket.Read event) {
-		if (getSetting(7).asToggle().getState() && mc.player != null && mc.player.hasVehicle() && !mc.player.input.sneaking
-				&& (event.getPacket() instanceof PlayerPositionLookS2CPacket || event.getPacket() instanceof EntityPassengersSetS2CPacket)) {
+		if (getSetting(7).asToggle().getState() && mc.player != null && mc.player.isPassenger() && !mc.player.input.keyPresses.shift()
+				&& (event.getPacket() instanceof ClientboundPlayerPositionPacket || event.getPacket() instanceof ClientboundSetPassengersPacket)) {
 			event.setCancelled(true);
 		}
 	}
 
 	@BleachSubscribe
 	public void onEntityControl(EventEntityControl event) {
-		if (mc.player.getVehicle() instanceof ItemSteerable && mc.player.forwardSpeed == 0 && mc.player.sidewaysSpeed == 0) {
+		if (mc.player.getVehicle() instanceof ItemSteerable && mc.player.zza == 0 && mc.player.xxa == 0) {
 			return;
 		}
 

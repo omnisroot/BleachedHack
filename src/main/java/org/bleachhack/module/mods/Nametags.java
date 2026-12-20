@@ -14,25 +14,25 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.resource.language.I18n;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.passive.FoxEntity;
-import net.minecraft.entity.passive.AbstractHorseEntity;
-import net.minecraft.entity.passive.TameableEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.*;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.GameMode;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.animal.fox.Fox;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.*;
+import net.minecraft.ChatFormatting;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.GameType;
 import org.apache.commons.lang3.StringUtils;
 import org.bleachhack.BleachHack;
 import org.bleachhack.command.commands.CmdEntityStats;
@@ -148,68 +148,68 @@ public class Nametags extends Module {
 
 	@BleachSubscribe
 	public void onLivingLabelRender(EventEntityRender.Single.Label event) {
-		if ((event.getEntity() instanceof PlayerEntity && getSetting(1).asToggle().getState())
+		if ((event.getEntity() instanceof Player && getSetting(1).asToggle().getState())
 				|| (EntityUtils.isAnimal(event.getEntity()) && getSetting(2).asToggle().getState())
 				|| (event.getEntity() instanceof Monster && getSetting(3).asToggle().getState())
 				|| (event.getEntity() instanceof ItemEntity && getSetting(4).asToggle().getState())
-				|| (event.getEntity() instanceof ArmorStandEntity && getSetting(5).asToggle().getState()))
+				|| (event.getEntity() instanceof ArmorStand && getSetting(5).asToggle().getState()))
 			event.setCancelled(true);
 	}
 
 	@BleachSubscribe
 	public void onWorldRender(EventWorldRender.Post event) {
-		for (Entity entity: mc.world.getEntities()) {
+		for (Entity entity: mc.level.entitiesForRendering()) {
 			if (entity == mc.player || entity.hasPassenger(mc.player) || mc.player.hasPassenger(entity)) {
 				continue;
 			}
 
-			Vec3d rPos = entity.getPos().subtract(Renderer.getInterpolationOffset(entity)).add(0, entity.getHeight() + 0.25, 0);
+			Vec3 rPos = entity.position().subtract(Renderer.getInterpolationOffset(entity)).add(0, entity.getBbHeight() + 0.25, 0);
 
-			if (entity instanceof PlayerEntity && getSetting(1).asToggle().getState()) {
-				double scale = Math.max(getSetting(1).asToggle().getChild(0).asSlider().getValue() * (mc.cameraEntity.distanceTo(entity) / 20), 1);
+			if (entity instanceof Player && getSetting(1).asToggle().getState()) {
+				double scale = Math.max(getSetting(1).asToggle().getChild(0).asSlider().getValue() * (mc.mainCamera.distanceTo(entity) / 20), 1);
 
-				List<Text> lines = getPlayerLines((PlayerEntity) entity);
+				List<Component> lines = getPlayerLines((Player) entity);
 				drawLines(rPos.x, rPos.y, rPos.z, scale, lines);
 
 				if (getSetting(1).asToggle().getChild(1).asToggle().getState()) {
 					drawItems(rPos.x, rPos.y + (lines.size() + 1) * 0.25 * scale, rPos.z, scale, getMainEquipment(entity));
 				}
 			} else if (EntityUtils.isAnimal(entity) && getSetting(2).asToggle().getState()) {
-				double scale = Math.max(getSetting(2).asToggle().getChild(0).asSlider().getValue() * (mc.cameraEntity.distanceTo(entity) / 20), 1);
+				double scale = Math.max(getSetting(2).asToggle().getChild(0).asSlider().getValue() * (mc.mainCamera.distanceTo(entity) / 20), 1);
 
-				List<Text> lines = getAnimalLines((LivingEntity) entity);
+				List<Component> lines = getAnimalLines((LivingEntity) entity);
 				drawLines(rPos.x, rPos.y, rPos.z, scale, lines);
 
-				if (getSetting(2).asToggle().getChild(1).asToggle().getState() && entity instanceof FoxEntity) {
-					drawItems(rPos.x, rPos.y + (lines.size() + 1) * 0.25 * scale, rPos.z, scale, List.of(((FoxEntity) entity).getMainHandStack()));
+				if (getSetting(2).asToggle().getChild(1).asToggle().getState() && entity instanceof Fox) {
+					drawItems(rPos.x, rPos.y + (lines.size() + 1) * 0.25 * scale, rPos.z, scale, List.of(((Fox) entity).getMainHandItem()));
 				}
 			} else if (entity instanceof Monster && getSetting(3).asToggle().getState()) {
-				double scale = Math.max(getSetting(3).asToggle().getChild(0).asSlider().getValue() * (mc.cameraEntity.distanceTo(entity) / 20), 1);
+				double scale = Math.max(getSetting(3).asToggle().getChild(0).asSlider().getValue() * (mc.mainCamera.distanceTo(entity) / 20), 1);
 
-				List<Text> lines = getMobLines((LivingEntity) entity);
+				List<Component> lines = getMobLines((LivingEntity) entity);
 				drawLines(rPos.x, rPos.y, rPos.z, scale, lines);
 
 				if (getSetting(3).asToggle().getChild(1).asToggle().getState()) {
 					drawItems(rPos.x, rPos.y + (lines.size() + 1) * 0.25 * scale, rPos.z, scale, getMainEquipment(entity));
 				}
 			} else if (entity instanceof ItemEntity && getSetting(4).asToggle().getState()) {
-				double scale = Math.max(getSetting(4).asToggle().getChild(0).asSlider().getValue() * (mc.cameraEntity.distanceTo(entity) / 20), 1);
+				double scale = Math.max(getSetting(4).asToggle().getChild(0).asSlider().getValue() * (mc.mainCamera.distanceTo(entity) / 20), 1);
 
-				List<Text> lines = getItemLines((ItemEntity) entity);
+				List<Component> lines = getItemLines((ItemEntity) entity);
 				drawLines(rPos.x, rPos.y, rPos.z, scale, lines);
-			} else if (entity instanceof ArmorStandEntity && getSetting(5).asToggle().getState()) {
-				double scale = Math.max(getSetting(5).asToggle().getChild(0).asSlider().getValue() * (mc.cameraEntity.distanceTo(entity) / 20), 1);
+			} else if (entity instanceof ArmorStand && getSetting(5).asToggle().getState()) {
+				double scale = Math.max(getSetting(5).asToggle().getChild(0).asSlider().getValue() * (mc.mainCamera.distanceTo(entity) / 20), 1);
 
 				drawItems(rPos.x, rPos.y + 0.25 * scale, rPos.z, scale, getMainEquipment(entity));
 			}
 		}
 	}
 
-	private void drawLines(double x, double y, double z, double scale, List<Text> lines) {
+	private void drawLines(double x, double y, double z, double scale, List<Component> lines) {
 		double offset = lines.size() * 0.25 * scale;
 
-		for (Text t: lines) {
-			WorldRenderer.drawText(t, x, y + offset, z, scale, true);
+		for (Component t: lines) {
+			WorldRenderer.text(t, x, y + offset, z, scale, true);
 			offset -= 0.25 * scale;
 		}
 	}
@@ -228,13 +228,13 @@ public class Nametags extends Module {
 
 		WorldRenderer.drawGuiItem(x, y, z, offX * scale, offY * scale, scale, item);
 
-		double w = mc.textRenderer.getWidth("x" + item.getCount()) / 52d;
-		WorldRenderer.drawText(Text.literal("x" + item.getCount()),
+		double w = mc.font.width("x" + item.getCount()) / 52d;
+		WorldRenderer.text(Component.literal("x" + item.getCount()),
 				x, y, z, (offX - w) * scale, (offY - 0.07) * scale, scale * 1.75, false);
 
 		int c = 0;
-		for (Entry<Enchantment, Integer> m : EnchantmentHelper.get(item).entrySet()) {
-			String text = I18n.translate(m.getKey().getName(2).getString());
+		for (Entry<Enchantment, Integer> m : EnchantmentHelper.getEnchantmentTags(item).entrySet()) {
+			String text = I18n.translate(m.getKey().getFullname(2).getString());
 
 			if (text.isEmpty())
 				continue;
@@ -243,30 +243,30 @@ public class Nametags extends Module {
 
 			String subText = text.substring(0, Math.min(text.length(), 2)) + m.getValue();
 
-			WorldRenderer.drawText(Text.literal(subText).styled(s -> s.withColor(TextColor.fromRgb(m.getKey().isCursed() ? 0xff5050 : 0xffb0e0))),
+			WorldRenderer.text(Component.literal(subText).withStyle(s -> s.withColor(TextColor.fromRgb(m.getKey().isCurse() ? 0xff5050 : 0xffb0e0))),
 					x, y, z, (offX + 0.02) * scale, (offY + 0.75 - c * 0.34) * scale, scale * 1.4, false);
 			c--;
 		}
 	}
 	
 	private List<ItemStack> getMainEquipment(Entity e) {
-		List<ItemStack> list = Lists.newArrayList(e.getItemsEquipped());
+		List<ItemStack> list = Lists.newArrayList(e.getAllSlots());
 		list.add(list.remove(1));
 		return list;
 	}
 
-	public List<Text> getPlayerLines(PlayerEntity player) {
-		List<Text> lines = new ArrayList<>();
-		List<Text> mainText = new ArrayList<>();
+	public List<Component> getPlayerLines(Player player) {
+		List<Component> lines = new ArrayList<>();
+		List<Component> mainText = new ArrayList<>();
 
-		PlayerListEntry playerEntry = mc.player.networkHandler.getPlayerListEntry(player.getGameProfile().getId());
+		PlayerInfo playerEntry = mc.player.connection.getPlayerInfo(player.getGameProfile().id());
 
 		if (getSetting(1).asToggle().getChild(4).asToggle().getState() && playerEntry != null) { // Ping
-			mainText.add(Text.literal(playerEntry.getLatency() + "ms").formatted(Formatting.GRAY));
+			mainText.add(Component.literal(playerEntry.getLatency() + "ms").withStyle(ChatFormatting.GRAY));
 		}
 
 		if (getSetting(1).asToggle().getChild(2).asToggle().getState()) { // Name
-			mainText.add(((MutableText) player.getName()).formatted(BleachHack.friendMang.has(player) ? Formatting.AQUA : Formatting.RED));
+			mainText.add(((MutableComponent) player.getName()).withStyle(BleachHack.friendMang.has(player) ? ChatFormatting.AQUA : ChatFormatting.RED));
 		}
 
 		if (getSetting(1).asToggle().getChild(3).asToggle().getState()) { // Health
@@ -278,65 +278,65 @@ public class Nametags extends Module {
 		}
 
 		if (getSetting(1).asToggle().getChild(5).asToggle().getState() && playerEntry != null) { // GM
-			mainText.add(Text.literal("[" + playerEntry.getGameMode().toString().substring(0, playerEntry.getGameMode() == GameMode.SPECTATOR ? 2 : 1) + "]").formatted(Formatting.GOLD));
+			mainText.add(Component.literal("[" + playerEntry.getGameMode().toString().substring(0, playerEntry.getGameMode() == GameType.SPECTATOR ? 2 : 1) + "]").withStyle(ChatFormatting.GOLD));
 		}
 
 		if (!mainText.isEmpty())
-			lines.add(Texts.join(mainText, Text.literal(" ")));
+			lines.add(Texts.join(mainText, Component.literal(" ")));
 
 		return lines;
 	}
 
-	public List<Text> getAnimalLines(LivingEntity animal) {
-		List<Text> lines = new ArrayList<>();
+	public List<Component> getAnimalLines(LivingEntity animal) {
+		List<Component> lines = new ArrayList<>();
 
-		if (animal instanceof AbstractHorseEntity || animal instanceof TameableEntity) {
-			boolean tame = animal instanceof AbstractHorseEntity
-					? ((AbstractHorseEntity) animal).isTame() : ((TameableEntity) animal).isTamed();
+		if (animal instanceof AbstractHorse || animal instanceof TamableAnimal) {
+			boolean tame = animal instanceof AbstractHorse
+					? ((AbstractHorse) animal).isTamed() : ((TamableAnimal) animal).isTame();
 
-			UUID ownerUUID = animal instanceof AbstractHorseEntity
-					? ((AbstractHorseEntity) animal).getOwnerUuid() : ((TameableEntity) animal).getOwnerUuid();
+			UUID ownerUUID = animal instanceof AbstractHorse
+					? ((AbstractHorse) animal).getOwnerUUID() : ((TamableAnimal) animal).getOwnerUUID();
 
 			if (getSetting(2).asToggle().getChild(4).asToggle().getState() && !animal.isBaby()
 					&& (getSetting(2).asToggle().getChild(4).asToggle().getChild(0).asMode().getMode() != 1 || tame)) {
-				lines.add(0, Text.literal(tame ? "Tamed: Yes" : "Tamed: No").formatted(tame ? Formatting.GREEN : Formatting.RED));
+				lines.add(0, Component.literal(tame ? "Tamed: Yes" : "Tamed: No").withStyle(tame ? ChatFormatting.GREEN : ChatFormatting.RED));
 			}
 
 			if (getSetting(2).asToggle().getChild(5).asToggle().getState() && ownerUUID != null) {
 				if (uuidCache.containsKey(ownerUUID)) {
-					lines.add(0, Text.literal("Owner: " + uuidCache.get(ownerUUID)).formatted(Formatting.GREEN));
+					lines.add(0, Component.literal("Owner: " + uuidCache.get(ownerUUID)).withStyle(ChatFormatting.GREEN));
 				} else if (failedUUIDs.contains(ownerUUID)) {
-					lines.add(0, Text.literal("Owner: " + Formatting.GRAY + "Invalid UUID!").formatted(Formatting.GREEN));
+					lines.add(0, Component.literal("Owner: " + ChatFormatting.GRAY + "Invalid UUID!").withStyle(ChatFormatting.GREEN));
 				} else {
 					// Try to see if the owner is online on the server before calling the mojang api
-					Optional<GameProfile> owner = mc.player.networkHandler.getPlayerList().stream()
-							.map(PlayerListEntry::getProfile)
-							.filter(profile -> profile != null && ownerUUID.equals(profile.getId()) && profile.getName() != null)
+					Optional<GameProfile> owner = mc.player.connection.getOnlinePlayers().stream()
+							.map(PlayerInfo::getProfile)
+							.filter(profile -> profile != null && ownerUUID.equals(profile.id()) && profile.name() != null)
 							.findFirst();
 
 					if (owner.isPresent()) {
-						uuidCache.put(ownerUUID, owner.get().getName());
+						uuidCache.put(ownerUUID, owner.get().name());
 					} else if (!uuidQueue.contains(ownerUUID) && !uuidFutures.containsKey(ownerUUID)) {
 						uuidQueue.add(ownerUUID);
 					}
 
-					lines.add(0, Text.literal("Owner: " + Formatting.GRAY + "Loading...").formatted(Formatting.GREEN));
+					lines.add(0, Component.literal("Owner: " + ChatFormatting.GRAY + "Loading...").withStyle(ChatFormatting.GREEN));
 				}
 			}
 
-			if (getSetting(2).asToggle().getChild(6).asToggle().getState() && animal instanceof AbstractHorseEntity) {
-				AbstractHorseEntity he = (AbstractHorseEntity) animal;
+			if (getSetting(2).asToggle().getChild(6).asToggle().getState() && animal instanceof AbstractHorse) {
+				AbstractHorse he = (AbstractHorse) animal;
 
-				lines.add(0, Text.literal(
-						CmdEntityStats.getSpeed(he) + " m/s" + Formatting.GRAY + " | " + Formatting.RESET + CmdEntityStats.getJumpHeight(he) + " Jump")
-						.formatted(Formatting.GREEN));
+				lines.add(0, Component.literal(
+						CmdEntityStats.getSpeed(he) + " m/s" + ChatFormatting.GRAY + " | " + ChatFormatting.RESET + CmdEntityStats.getJumpHeight(he) + " Jump")
+						.withStyle(ChatFormatting.GREEN));
 			}
 		}
 		
-		List<Text> mainText = new ArrayList<>();
+		List<Component> mainText = new ArrayList<>();
 
 		if (getSetting(2).asToggle().getChild(2).asToggle().getState()) { // Name
-			mainText.add(((MutableText) animal.getName()).formatted(Formatting.GREEN));
+			mainText.add(((MutableComponent) animal.getName()).withStyle(ChatFormatting.GREEN));
 		}
 
 		if (getSetting(2).asToggle().getChild(3).asToggle().getState()) { // Health
@@ -348,17 +348,17 @@ public class Nametags extends Module {
 		}
 		
 		if (!mainText.isEmpty())
-			lines.add(Texts.join(mainText, Text.literal(" ")));
+			lines.add(Texts.join(mainText, Component.literal(" ")));
 
 		return lines;
 	}
 
-	public List<Text> getMobLines(LivingEntity mob) {
-		List<Text> lines = new ArrayList<>();
-		List<Text> mainText = new ArrayList<>();
+	public List<Component> getMobLines(LivingEntity mob) {
+		List<Component> lines = new ArrayList<>();
+		List<Component> mainText = new ArrayList<>();
 
 		if (getSetting(3).asToggle().getChild(2).asToggle().getState()) { // Name
-			mainText.add(((MutableText) mob.getName()).formatted(Formatting.DARK_PURPLE));
+			mainText.add(((MutableComponent) mob.getName()).withStyle(ChatFormatting.DARK_PURPLE));
 		}
 
 		if (getSetting(3).asToggle().getChild(3).asToggle().getState()) { // Health
@@ -370,62 +370,62 @@ public class Nametags extends Module {
 		}
 
 		if (!mainText.isEmpty())
-			lines.add(Texts.join(mainText, Text.literal(" ")));
+			lines.add(Texts.join(mainText, Component.literal(" ")));
 
 		return lines;
 	}
 
-	public List<Text> getItemLines(ItemEntity item) {
-		List<Text> lines = new ArrayList<>();
+	public List<Component> getItemLines(ItemEntity item) {
+		List<Component> lines = new ArrayList<>();
 
-		if (!item.getName().getString().equals(item.getStack().getName().getString()) && getSetting(4).asToggle().getChild(1).asToggle().getState()) {
+		if (!item.getName().getString().equals(item.getItem().getHoverName().getString()) && getSetting(4).asToggle().getChild(1).asToggle().getState()) {
 			lines.add(
-					Text.literal("\"").formatted(Formatting.GOLD)
-					.append(((MutableText) item.getStack().getName()).formatted(Formatting.YELLOW))
-					.append(Text.literal("\"").formatted(Formatting.GOLD)));
+					Component.literal("\"").withStyle(ChatFormatting.GOLD)
+					.append(((MutableComponent) item.getItem().getHoverName()).withStyle(ChatFormatting.YELLOW))
+					.append(Component.literal("\"").withStyle(ChatFormatting.GOLD)));
 		}
 
-		lines.add(((MutableText) item.getName()).formatted(Formatting.GOLD).append(getSetting(4).asToggle().getChild(2).asToggle().getState() ? Formatting.YELLOW + " [x" + item.getStack().getCount() + "]" : ""));
+		lines.add(((MutableComponent) item.getName()).withStyle(ChatFormatting.GOLD).append(getSetting(4).asToggle().getChild(2).asToggle().getState() ? ChatFormatting.YELLOW + " [x" + item.getItem().getCount() + "]" : ""));
 
 		return lines;
 	}
 
-	private Text getHealthText(LivingEntity e) {
+	private Component getHealthText(LivingEntity e) {
 		int totalHealth = (int) (e.getHealth() + e.getAbsorptionAmount());
 
 		if (getSetting(0).asMode().getMode() == 0) {
-			return Text.literal(Integer.toString(totalHealth)).styled(s -> s.withColor(getHealthColor(e)));
+			return Component.literal(Integer.toString(totalHealth)).withStyle(s -> s.withColor(getHealthColor(e)));
 		} else if (getSetting(0).asMode().getMode() == 1) {
-			return Text.literal(Integer.toString(totalHealth) + Formatting.GREEN + "/" + (int) e.getMaxHealth()).styled(s -> s.withColor(getHealthColor(e)));
+			return Component.literal(Integer.toString(totalHealth) + ChatFormatting.GREEN + "/" + (int) e.getMaxHealth()).withStyle(s -> s.withColor(getHealthColor(e)));
 		} else if (getSetting(0).asMode().getMode() == 2) {
 			// Health bar
 			String health = "";
 
 			// - Add Green Normal Health
-			health += Formatting.GREEN + StringUtils.repeat('|', (int) e.getHealth());
+			health += ChatFormatting.GREEN + StringUtils.repeat('|', (int) e.getHealth());
 
 			// - Add Yellow Absorption Health
-			health += Formatting.YELLOW + StringUtils.repeat('|', (int) Math.min(e.getAbsorptionAmount(), e.getMaxHealth() - e.getHealth()));
+			health += ChatFormatting.YELLOW + StringUtils.repeat('|', (int) Math.min(e.getAbsorptionAmount(), e.getMaxHealth() - e.getHealth()));
 
 			// - Add Red Empty Health (Remove Based on absorption amount)
-			health += Formatting.RED + StringUtils.repeat('|', (int) e.getMaxHealth() - totalHealth);
+			health += ChatFormatting.RED + StringUtils.repeat('|', (int) e.getMaxHealth() - totalHealth);
 
 			// - Add "+??" to the end if the entity has extra hearts
 			if (totalHealth > (int) e.getMaxHealth()) {
-				health += Formatting.YELLOW + " +" + (totalHealth - (int) e.getMaxHealth());
+				health += ChatFormatting.YELLOW + " +" + (totalHealth - (int) e.getMaxHealth());
 			}
 
-			return Text.literal(health);
+			return Component.literal(health);
 		} else {
-			return Text.literal((int) (totalHealth / e.getMaxHealth() * 100) + "%").styled(s -> s.withColor(getHealthColor(e)));
+			return Component.literal((int) (totalHealth / e.getMaxHealth() * 100) + "%").withStyle(s -> s.withColor(getHealthColor(e)));
 		}
 	}
 
 	private int getHealthColor(LivingEntity entity) {
 		if (entity.getHealth() + entity.getAbsorptionAmount() > entity.getMaxHealth()) {
-			return Formatting.YELLOW.getColorValue();
+			return ChatFormatting.YELLOW.getColor();
 		} else {
-			return MathHelper.hsvToRgb((entity.getHealth() + entity.getAbsorptionAmount()) / (entity.getMaxHealth() * 3), 1f, 1f);
+			return Mth.hsvToRgb((entity.getHealth() + entity.getAbsorptionAmount()) / (entity.getMaxHealth() * 3), 1f, 1f);
 		}
 	}
 

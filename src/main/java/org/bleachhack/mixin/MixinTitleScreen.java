@@ -10,13 +10,13 @@ package org.bleachhack.mixin;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.network.chat.Component;
 import org.apache.commons.lang3.tuple.Triple;
 import org.bleachhack.BleachHack;
 import org.bleachhack.gui.*;
@@ -37,7 +37,7 @@ public class MixinTitleScreen extends Screen {
 
 	@Unique private static boolean firstLoad = true;
 
-	private MixinTitleScreen(Text title) {
+	private MixinTitleScreen(Component title) {
 		super(title);
 	}
 
@@ -47,7 +47,7 @@ public class MixinTitleScreen extends Screen {
 			if (Option.GENERAL_SHOW_UPDATE_SCREEN.getValue()) {
 				JsonObject updateJson = BleachHack.getUpdateJson();
 				if (updateJson != null && updateJson.has("version") && updateJson.get("version").getAsInt() > BleachHack.INTVERSION)
-					client.setScreen(new UpdateScreen(null, updateJson));
+					minecraft.gui.setScreen(new UpdateScreen(null, updateJson));
 			}
 
 			firstLoad = false;
@@ -55,7 +55,7 @@ public class MixinTitleScreen extends Screen {
 		}
 
 		if (BleachTitleScreen.customTitleScreen) {
-			MinecraftClient.getInstance().setScreen(
+			Minecraft.getInstance().gui.setScreen(
 					new WindowManagerScreen(
 							Triple.of(new BleachTitleScreen(), "BleachHack", new ItemStack(Items.MUSIC_DISC_CAT)),
 							Triple.of(new AccountManagerScreen(), "Accounts", new ItemStack(Items.PAPER)),
@@ -72,11 +72,11 @@ public class MixinTitleScreen extends Screen {
 						}
 					});
 		} else {
-			addDrawableChild(ButtonWidget.builder(Text.literal("BH"), button -> {
+			addRenderableWidget(Button.builder(Component.literal("BH"), button -> {
 				BleachTitleScreen.customTitleScreen = !BleachTitleScreen.customTitleScreen;
 				BleachFileHelper.saveMiscSetting("customTitleScreen", new JsonPrimitive(true));
-				client.setScreen(new TitleScreen(false));
-			}).position(width / 2 - 124, height / 4 + 96).size(20, 20).build());
+				minecraft.gui.setScreen(new TitleScreen(false));
+			}).pos(width / 2 - 124, height / 4 + 96).size(20, 20).build());
 		}
 	}
 }

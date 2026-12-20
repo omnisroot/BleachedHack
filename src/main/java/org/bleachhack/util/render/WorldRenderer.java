@@ -8,21 +8,24 @@
  */
 package org.bleachhack.util.render;
 
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.render.*;
-import net.minecraft.client.render.model.json.ModelTransformationMode;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.RotationAxis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.*;
+import net.minecraft.world.item.ItemDisplayContext;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
+import com.mojang.math.Axis;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.joml.Vector3f;
 
 public class WorldRenderer {
 
-	private static final MinecraftClient mc = MinecraftClient.getInstance();
+	private static final Minecraft mc = Minecraft.getInstance();
 
 	// A Pointer to RenderSystem.shaderLightDirections
 	private static final Vector3f[] shaderLight;
@@ -36,17 +39,17 @@ public class WorldRenderer {
 	}
 
 	/** Draws text in the world. **/
-	public static void drawText(Text text, double x, double y, double z, double scale, boolean shadow) {
+	public static void drawText(Component text, double x, double y, double z, double scale, boolean shadow) {
 		drawText(text, x, y, z, 0, 0, scale, shadow);
 	}
 
 	/** Draws text in the world. **/
-	public static void drawText(Text text, double x, double y, double z, double offX, double offY, double scale, boolean fill) {
-		MatrixStack matrices = matrixFrom(x, y, z);
+	public static void drawText(Component text, double x, double y, double z, double offX, double offY, double scale, boolean fill) {
+		PoseStack matrices = matrixFrom(x, y, z);
 
-		Camera camera = mc.gameRenderer.getCamera();
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-camera.getYaw()));
-		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(camera.getPitch()));
+		Camera camera = mc.gameRenderer.getMainCamera();
+		matrices.rotateAround(Axis.YP.rotationDegrees(-camera.yRot()));
+		matrices.rotateAround(Axis.XP.rotationDegrees(camera.xRot()));
 
 		RenderSystem.enableBlend();
 		RenderSystem.defaultBlendFunc();
@@ -54,23 +57,23 @@ public class WorldRenderer {
 		matrices.translate(offX, offY, 0);
 		matrices.scale(-0.025f * (float) scale, -0.025f * (float) scale, 1);
 
-		int halfWidth = mc.textRenderer.getWidth(text) / 2;
+		int halfWidth = mc.font.width(text) / 2;
 
-		VertexConsumerProvider.Immediate immediate = VertexConsumerProvider.immediate(Tessellator.getInstance().getBuffer());
+		VertexConsumerProvider.Immediate immediate = VertexConsumerProvider.immediate(Tesselator.getInstance().getBuffer());
 
 		if (fill) {
-			int opacity = (int) (MinecraftClient.getInstance().options.getTextBackgroundOpacity(0.25F) * 255.0F) << 24;
-			mc.textRenderer.draw(text, -halfWidth, 0f, 553648127, false, matrices.peek().getPositionMatrix(), immediate, TextRenderer.TextLayerType.NORMAL, opacity, 0xf000f0);
+			int opacity = (int) (Minecraft.getInstance().options.textBackgroundOpacity(0.25F) * 255.0F) << 24;
+			mc.font.draw(text, -halfWidth, 0f, 553648127, false, matrices.last().pose(), immediate, Font.TextLayerType.NORMAL, opacity, 0xf000f0);
 			immediate.draw();
 		} else {
-			matrices.push();
+			matrices.pushPose();
 			matrices.translate(1, 1, 0);
-			mc.textRenderer.draw(text.copy(), -halfWidth, 0f, 0x202020, false, matrices.peek().getPositionMatrix(), immediate, TextRenderer.TextLayerType.NORMAL, 0, 0xf000f0);
+			mc.font.draw(text.copy(), -halfWidth, 0f, 0x202020, false, matrices.last().pose(), immediate, Font.TextLayerType.NORMAL, 0, 0xf000f0);
 			immediate.draw();
-			matrices.pop();
+			matrices.popPose();
 		}
 
-		mc.textRenderer.draw(text, -halfWidth, 0f, -1, false, matrices.peek().getPositionMatrix(), immediate, TextRenderer.TextLayerType.NORMAL, 0, 0xf000f0);
+		mc.font.draw(text, -halfWidth, 0f, -1, false, matrices.last().pose(), immediate, Font.TextLayerType.NORMAL, 0, 0xf000f0);
 		immediate.draw();
 
 		RenderSystem.disableBlend();
@@ -82,18 +85,18 @@ public class WorldRenderer {
 			return;
 		}
 
-		MatrixStack matrices = matrixFrom(x, y, z);
+		PoseStack matrices = matrixFrom(x, y, z);
 
-		Camera camera = mc.gameRenderer.getCamera();
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-camera.getYaw()));
-		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(camera.getPitch()));
+		Camera camera = mc.gameRenderer.getMainCamera();
+		matrices.rotateAround(Axis.YP.rotationDegrees(-camera.yRot()));
+		matrices.rotateAround(Axis.XP.rotationDegrees(camera.xRot()));
 
 		matrices.translate(offX, offY, 0);
 		matrices.scale((float) scale, (float) scale, 0.001f);
 
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180f));
+		matrices.rotateAround(Axis.YP.rotationDegrees(180f));
 
-		mc.getBufferBuilders().getEntityVertexConsumers().draw();
+		mc.renderBuffers().getEntityVertexConsumers().draw();
 		
 		RenderSystem.enableBlend();
 		RenderSystem.defaultBlendFunc();
@@ -101,23 +104,23 @@ public class WorldRenderer {
 		Vector3f[] currentLight = shaderLight.clone();
 		DiffuseLighting.disableGuiDepthLighting();
 
-		mc.getItemRenderer().renderItem(item, ModelTransformationMode.GUI, 0xF000F0,
-				OverlayTexture.DEFAULT_UV, matrices, mc.getBufferBuilders().getEntityVertexConsumers(), mc.world, 0);
+		mc.getItemRenderer().renderItem(item, ItemDisplayContext.GUI, 0xF000F0,
+				OverlayTexture.NO_OVERLAY, matrices, mc.renderBuffers().getEntityVertexConsumers(), mc.level, 0);
 
-		mc.getBufferBuilders().getEntityVertexConsumers().draw();
+		mc.renderBuffers().getEntityVertexConsumers().draw();
 
 		RenderSystem.setShaderLights(currentLight[0], currentLight[1]);
 		RenderSystem.disableBlend();
 	}
 
-	public static MatrixStack matrixFrom(double x, double y, double z) {
-		MatrixStack matrices = new MatrixStack();
+	public static PoseStack matrixFrom(double x, double y, double z) {
+		PoseStack matrices = new PoseStack();
 
-		Camera camera = mc.gameRenderer.getCamera();
-		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(camera.getPitch()));
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(camera.getYaw() + 180.0F));
+		Camera camera = mc.gameRenderer.getMainCamera();
+		matrices.rotateAround(Axis.XP.rotationDegrees(camera.xRot()));
+		matrices.rotateAround(Axis.YP.rotationDegrees(camera.yRot() + 180.0F));
 
-		matrices.translate(x - camera.getPos().x, y - camera.getPos().y, z - camera.getPos().z);
+		matrices.translate(x - camera.getPosition().x, y - camera.getPosition().y, z - camera.getPosition().z);
 
 		return matrices;
 	}

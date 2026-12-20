@@ -21,10 +21,10 @@ import org.bleachhack.setting.module.SettingToggle;
 import org.bleachhack.util.render.Renderer;
 import org.bleachhack.util.render.color.QuadColor;
 
-import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
 
 /**
  * @author <a href="https://github.com/lasnikprogram">Lasnik</a>
@@ -37,8 +37,8 @@ public class AirPlace extends Module {
 	public AirPlace() {
 		super("AirPlace", KEY_UNBOUND, ModuleCategory.WORLD, "Allows you to place blocks in thin air.",
 				new SettingToggle("Highlight", true).withDesc("Renders an overlay where it will place the block.").withChildren(
-						new SettingMode("Render", "Box+Fill", "Box", "Fill").withDesc("The rendering method."),
-						new SettingSlider("Box", 0.1, 4, 2, 1).withDesc("The width/thickness of the box lines."),
+						new SettingMode("Render", "AABB+Fill", "AABB", "Fill").withDesc("The rendering method."),
+						new SettingSlider("AABB", 0.1, 4, 2, 1).withDesc("The width/thickness of the box lines."),
 						new SettingSlider("Fill", 0, 1, 0.3, 2).withDesc("The opacity of the fill."),
 						new SettingColor("Color", 128, 128, 128).withDesc("The color of the highlight.")),
 				new SettingMode("Mode", "Multi", "Single").withDesc("Whether to place a block once per click or multiple blocks if the button is held down."));
@@ -46,7 +46,7 @@ public class AirPlace extends Module {
 
 	@BleachSubscribe
 	public void onTick(EventTick event) {
-		boolean isKeyUsePressed = mc.options.useKey.isPressed();
+		boolean isKeyUsePressed = mc.options.keyUse.isDown();
 
 		if (!canPlaceAtCrosshair()) {
 			return;
@@ -54,11 +54,11 @@ public class AirPlace extends Module {
 
 		if (getSetting(1).asMode().getMode() == 0) {
 			if (((AccessorMinecraftClient) mc).getItemUseCooldown() == 4 && isKeyUsePressed) {
-				mc.getNetworkHandler().sendPacket(new PlayerInteractBlockC2SPacket(Hand.MAIN_HAND, (BlockHitResult) mc.crosshairTarget, 0));
+				mc.getConnection().send(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, (BlockHitResult) mc.hitResult, 0));
 			}
 		} else if (getSetting(1).asMode().getMode() == 1) {
 			if (!pressed && isKeyUsePressed) {
-				mc.getNetworkHandler().sendPacket(new PlayerInteractBlockC2SPacket(Hand.MAIN_HAND, (BlockHitResult) mc.crosshairTarget, 0));
+				mc.getConnection().send(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, (BlockHitResult) mc.hitResult, 0));
 				pressed = true;
 			} else if (!isKeyUsePressed) {
 				pressed = false;
@@ -72,7 +72,7 @@ public class AirPlace extends Module {
 			return;
 		}
 
-		BlockPos pos = ((BlockHitResult) mc.crosshairTarget).getBlockPos();
+		BlockPos pos = ((BlockHitResult) mc.hitResult).getBlockPos();
 
 		int mode = getSetting(0).asToggle().getChild(0).asMode().getMode();
 		int[] rgb = getSetting(0).asToggle().getChild(3).asColor().getRGBArray();
@@ -90,7 +90,7 @@ public class AirPlace extends Module {
 	}
 	
 	private boolean canPlaceAtCrosshair() {
-		return mc.crosshairTarget instanceof BlockHitResult
-				&& mc.world.getBlockState(((BlockHitResult) mc.crosshairTarget).getBlockPos()).isReplaceable();
+		return mc.hitResult instanceof BlockHitResult
+				&& mc.level.getBlockState(((BlockHitResult) mc.hitResult).getBlockPos()).canBeReplaced();
 	}
 }

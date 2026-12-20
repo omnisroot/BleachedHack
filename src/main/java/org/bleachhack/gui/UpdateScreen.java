@@ -11,13 +11,13 @@ package org.bleachhack.gui;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.text.StringVisitable;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import org.apache.commons.io.FileUtils;
 import org.bleachhack.BleachHack;
@@ -46,7 +46,7 @@ public class UpdateScreen extends WindowScreen {
 	private String updateResult = "";
 
 	public UpdateScreen(Screen parent, JsonObject updateJson) {
-		super(Text.literal("BleachHack Update Available"));
+		super(Component.literal("BleachHack Update Available"));
 		this.parent = parent;
 		this.updateJson = updateJson;
 	}
@@ -58,7 +58,7 @@ public class UpdateScreen extends WindowScreen {
 		addWindow(new Window(width / 2 - wd,
 				height / 16,
 				width / 2 + wd,
-				height - height / 16, String.format("BleachHack Update [%s -> %s]", BleachHack.VERSION, updateJson.get("name").getAsString()), new ItemStack(Items.MAGENTA_GLAZED_TERRACOTTA)));
+				height - height / 16, String.format("BleachHack Update [%s -> %s]", BleachHack.VERSION, updateJson.get("name").getAsString()), new ItemStack(Items.GLAZED_TERRACOTTA.magenta())));
 
 		int w = getWindow(0).x2 - getWindow(0).x1;
 		int h = getWindow(0).y2 - getWindow(0).y1;
@@ -74,7 +74,7 @@ public class UpdateScreen extends WindowScreen {
 					if (string.charAt(0) == '-')
 						string = "§7-§r" + string.substring(1);
 
-					List<StringVisitable> wrapped = client.textRenderer.getTextHandler().wrapLines(string, w - 32, Style.EMPTY);
+					List<FormattedText> wrapped = client.font.getTextHandler().wrapLines(string, w - 32, Style.EMPTY);
 					for (int i = 0; i < wrapped.size(); i++)
 						changelog.add(wrapped.get(i).getString(), i == 0);
 				}
@@ -101,7 +101,7 @@ public class UpdateScreen extends WindowScreen {
 
 		getWindow(0).addWidget(
 				new WindowButtonWidget(3, h - 21, w / 2 - 2, h - 3, "Website", () ->
-				Util.getOperatingSystem().open(URI.create("https://bleachhack.org/"))
+				Util.getPlatform().openUrl(URI.create("https://bleachhack.org/"))
 						));
 
 		getWindow(0).addWidget(
@@ -149,7 +149,7 @@ public class UpdateScreen extends WindowScreen {
 								+ " "
 								+ installerJson.get("url").getAsString());
 
-						client.scheduleStop();
+						minecraft.stop();
 					} catch (Exception e) {
 						updateResult = "Unknown error!";
 						selectWindow(1);
@@ -161,15 +161,15 @@ public class UpdateScreen extends WindowScreen {
 		addWindow(new Window(width / 2 - wd,
 				height / 2 - 15,
 				width / 2 + wd,
-				height / 2 + 15, "Error updating!", new ItemStack(Items.RED_BANNER), true));
+				height / 2 + 15, "Error updating!", new ItemStack(Items.BANNER.red()), true));
 
 		getWindow(1).addWidget(new WindowTextWidget("", true, WindowTextWidget.TextAlign.MIDDLE, wd, 16, 0xc05050)
 				.withRenderEvent((wg, ms, wx, wy)
-						-> ((WindowTextWidget) wg).setText(Text.literal(updateResult))));
+						-> ((WindowTextWidget) wg).setText(Component.literal(updateResult))));
 	}
 
 	@Override
-	public void render(DrawContext drawContext, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphicsExtractor drawContext, int mouseX, int mouseY, float delta) {
 		this.renderBackground(drawContext, mouseX, mouseY, delta);
 
 		int offset = scrollbar.getOffsetSinceRender();
@@ -185,6 +185,6 @@ public class UpdateScreen extends WindowScreen {
 
 	@Override
 	public void close() {
-		client.setScreen(parent);
+		minecraft.gui.setScreen(parent);
 	}
 }

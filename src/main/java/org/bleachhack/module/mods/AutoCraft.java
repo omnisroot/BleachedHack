@@ -1,5 +1,7 @@
 package org.bleachhack.module.mods;
 
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
+import net.minecraft.world.item.Items;
 import org.bleachhack.event.events.EventTick;
 import org.bleachhack.eventbus.BleachSubscribe;
 import org.bleachhack.module.Module;
@@ -9,9 +11,9 @@ import org.bleachhack.setting.module.SettingSlider;
 import org.bleachhack.setting.module.SettingToggle;
 import org.bleachhack.util.BleachLogger;
 
-import net.minecraft.item.Item;
-import net.minecraft.screen.CraftingScreenHandler;
-import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.ContainerInput;
 
 public class AutoCraft extends Module {
 
@@ -49,26 +51,28 @@ public class AutoCraft extends Module {
 			return;
 		}
 
-		if (!(mc.player.currentScreenHandler instanceof CraftingScreenHandler))
+		if (!(mc.player.containerMenu instanceof CraftingMenu))
 			return;
 
 		// quick hack
-		CraftingScreenHandler handler = (CraftingScreenHandler) mc.player.currentScreenHandler;
-		mc.player.getRecipeBook().setGuiOpen(handler.getCategory(), true);
+		CraftingMenu handler = (CraftingMenu) mc.player.containerMenu;
+		mc.player.getRecipeBook().setOpen(handler.getRecipeBookType(), true);
 
-		CraftingScreenHandler currentScreenHandler = (CraftingScreenHandler) mc.player.currentScreenHandler;
-		var recipeResultCollectionList = mc.player.getRecipeBook().getOrderedResults();
+		CraftingMenu currentScreenHandler = (CraftingMenu) mc.player.containerMenu;
+		var recipeResultCollectionList = mc.player.getRecipeBook().getCollections();
 
 		boolean craftAll = getSetting(1).asToggle().getState();
 		boolean drop = getSetting(2).asToggle().getState();
 
 		for (var recipeResultCollection : recipeResultCollectionList) {
-			for (var recipe : recipeResultCollection.getAllRecipes()) {
-				var output = recipe.value().getResult(mc.getNetworkHandler().getRegistryManager()).getItem();
+			for (var recipe : recipeResultCollection.getRecipes()) {
+				// 26.3: a recipe's result is read from its display with a level context; crafting uses its id.
+				var results = recipe.resultItems(SlotDisplayContext.fromLevel(mc.level));
+				var output = results.isEmpty() ? Items.AIR : results.get(0).getItem();
 				if (getSetting(0).asList(Item.class).contains(output)) {
-					mc.interactionManager.clickRecipe(currentScreenHandler.syncId, recipe, craftAll);
-					mc.interactionManager.clickSlot(currentScreenHandler.syncId, 0, 0,
-							drop ? SlotActionType.THROW : SlotActionType.QUICK_MOVE, mc.player);
+					mc.gameMode.handlePlaceRecipe(currentScreenHandler.containerId, recipe.id(), craftAll);
+					mc.gameMode.handleContainerInput(currentScreenHandler.containerId, 0, 0,
+							drop ? ContainerInput.THROW : ContainerInput.QUICK_MOVE, mc.player);
 
 					crafted++;
 					return;

@@ -9,10 +9,10 @@
 package org.bleachhack.command;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.text.HoverEvent;
+import net.minecraft.network.chat.HoverEvent;
 
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Component;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.ArrayUtils;
@@ -109,12 +109,12 @@ public class CommandManager {
 				} catch (CmdSyntaxException e) {
 					BleachLogger.error(e.getMessage());
 
-					MutableText text = Text.literal(Command.getPrefix() + c.getAliases()[0] + ": §f" + c.getDescription())
-							.styled(s -> s.withColor(BleachLogger.INFO_COLOR));
+					MutableComponent text = Component.literal(Command.getPrefix() + c.getAliases()[0] + ": §f" + c.getDescription())
+							.withStyle(s -> s.withColor(BleachLogger.INFO_COLOR));
 
 					BleachLogger.info(
-							text.styled(style -> style
-									.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, c.getHelpTooltip()))));
+							text.withStyle(style -> style
+									.withHoverEvent(new HoverEvent.ShowText(c.getHelpTooltip()))));
 				} catch (Exception e) {
 					e.printStackTrace();
 

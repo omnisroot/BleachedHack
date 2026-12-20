@@ -8,19 +8,21 @@
  */
 package org.bleachhack.module.mods;
 
+import net.minecraft.world.item.ItemUseAnimation;
+import net.minecraft.world.item.component.SwingAnimation;
 import com.google.common.collect.Streams;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.decoration.EndCrystalEntity;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.item.Items;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import org.bleachhack.event.events.EventTick;
 import org.bleachhack.event.events.EventWorldRender;
 import org.bleachhack.eventbus.BleachSubscribe;
@@ -89,11 +91,11 @@ public class CrystalAura extends Module {
 			}
 		}
 
-		if (mc.player.isUsingItem() && mc.player.getMainHandStack().isFood()) {
+		if (mc.player.isUsingItem() && mc.player.getMainHandItem().getUseAnimation() == ItemUseAnimation.EAT) {
 			return;
 		}
 
-		List<LivingEntity> targets = Streams.stream(mc.world.getEntities())
+		List<LivingEntity> targets = Streams.stream(mc.level.entitiesForRendering())
 				.filter(e -> EntityUtils.isAttackable(e, true))
 				.filter(e -> (getSetting(0).asToggle().getState() && EntityUtils.isPlayer(e))
 						|| (getSetting(1).asToggle().getState() && EntityUtils.isMob(e))
@@ -107,34 +109,34 @@ public class CrystalAura extends Module {
 
 		// Explode
 		SettingToggle explodeToggle = getSetting(3).asToggle();
-		List<EndCrystalEntity> nearestCrystals = Streams.stream(mc.world.getEntities())
-				.filter(e -> e instanceof EndCrystalEntity)
-				.map(e -> (EndCrystalEntity) e)
+		List<EndCrystal> nearestCrystals = Streams.stream(mc.level.entitiesForRendering())
+				.filter(e -> e instanceof EndCrystal)
+				.map(e -> (EndCrystal) e)
 				.sorted(Comparator.comparing(mc.player::distanceTo))
 				.toList();
 
 		int breaks = 0;
 		if (explodeToggle.getState() && !nearestCrystals.isEmpty() && breakCooldown <= 0) {
 			boolean end = false;
-			for (EndCrystalEntity c : nearestCrystals) {
+			for (EndCrystal c : nearestCrystals) {
 				if (mc.player.distanceTo(c) > getSetting(7).asSlider().getValue()
-						|| mc.world.getOtherEntities(null, new Box(c.getPos(), c.getPos()).expand(7), targets::contains).isEmpty())
+						|| mc.level.getEntities((net.minecraft.world.entity.Entity) null, new AABB(c.position(), c.position()).inflate(7), targets::contains).isEmpty())
 					continue;
 
-				float damage = DamageUtils.getExplosionDamage(c.getPos(), 6f, mc.player);
+				float damage = DamageUtils.getExplosionDamage(c.position(), 6f, mc.player);
 				if (DamageUtils.willGoBelowHealth(mc.player, damage, explodeToggle.getChild(4).asSlider().getValueFloat()))
 					continue;
 
-				int oldSlot = mc.player.getInventory().selectedSlot;
-				if (explodeToggle.getChild(0).asToggle().getState() && mc.player.hasStatusEffect(StatusEffects.WEAKNESS)) {
-					InventoryUtils.selectSlot(false, true, Comparator.comparing(i -> DamageUtils.getItemAttackDamage(mc.player.getInventory().getStack(i))));
+				int oldSlot = mc.player.getInventory().getSelectedSlot();
+				if (explodeToggle.getChild(0).asToggle().getState() && mc.player.hasEffect(MobEffects.WEAKNESS)) {
+					InventoryUtils.selectSlot(false, true, Comparator.comparing(i -> DamageUtils.getItemAttackDamage(mc.player.getInventory().getItem(i))));
 				}
 
 				if (getSetting(6).asRotate().getState()) {
-					Vec3d eyeVec = mc.player.getEyePos();
-					Vec3d v = new Vec3d(c.getX(), c.getY() + 0.5, c.getZ());
+					Vec3 eyeVec = mc.player.getEyePosition();
+					Vec3 v = new Vec3(c.getX(), c.getY() + 0.5, c.getZ());
 					for (Direction d : Direction.values()) {
-						Vec3d vd = WorldUtils.getLegitLookPos(c.getBoundingBox(), d, true, 5, -0.001);
+						Vec3 vd = WorldUtils.getLegitLookPos(c.getBoundingBox(), d, true, 5, -0.001);
 						if (vd != null && eyeVec.distanceTo(vd) <= eyeVec.distanceTo(v)) {
 							v = vd;
 						}
@@ -143,9 +145,9 @@ public class CrystalAura extends Module {
 					WorldUtils.facePosAuto(v.x, v.y, v.z, getSetting(6).asRotate());
 				}
 
-				mc.interactionManager.attackEntity(mc.player, c);
-				mc.player.swingHand(Hand.MAIN_HAND);
-				blacklist.remove(c.getBlockPos().down());
+				mc.gameMode.attack(mc.player, c);
+				mc.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+				blacklist.remove(c.blockPosition().below());
 
 				InventoryUtils.selectSlot(oldSlot);
 
@@ -167,10 +169,10 @@ public class CrystalAura extends Module {
 		SettingToggle placeToggle = getSetting(4).asToggle();
 		if (placeToggle.getState() && placeCooldown <= 0) {
 			int crystalSlot = !placeToggle.getChild(0).asToggle().getState()
-					? (mc.player.getMainHandStack().getItem() == Items.END_CRYSTAL ? mc.player.getInventory().selectedSlot
-							: mc.player.getOffHandStack().getItem() == Items.END_CRYSTAL ? 40
+					? (mc.player.getMainHandItem().getItem() == Items.END_CRYSTAL ? mc.player.getInventory().getSelectedSlot()
+							: mc.player.getOffhandItem().getItem() == Items.END_CRYSTAL ? 40
 									: -1)
-							: InventoryUtils.getSlot(true, i -> mc.player.getInventory().getStack(i).getItem() == Items.END_CRYSTAL);
+							: InventoryUtils.getSlot(true, i -> mc.player.getInventory().getItem(i).getItem() == Items.END_CRYSTAL);
 
 			if (crystalSlot == -1) {
 				return;
@@ -178,7 +180,7 @@ public class CrystalAura extends Module {
 
 			Map<BlockPos, Float> placeBlocks = new LinkedHashMap<>();
 
-			for (Vec3d v : getCrystalPoses()) {
+			for (Vec3 v : getCrystalPoses()) {
 				float playerDamg = DamageUtils.getExplosionDamage(v, 6f, mc.player);
 
 				if (DamageUtils.willKill(mc.player, playerDamg))
@@ -194,7 +196,7 @@ public class CrystalAura extends Module {
 						float ratio = playerDamg == 0 ? targetDamg : targetDamg / playerDamg;
 
 						if (ratio > placeToggle.getChild(5).asSlider().getValue()) {
-							placeBlocks.put(BlockPos.ofFloored(v).down(), ratio);
+							placeBlocks.put(BlockPos.containing(v).below(), ratio);
 						}
 					}
 				}
@@ -204,17 +206,17 @@ public class CrystalAura extends Module {
 					.sorted((b1, b2) -> Float.compare(b2.getValue(), b1.getValue()))
 					.collect(Collectors.toMap(Entry::getKey, Entry::getValue, (x, y) -> y, LinkedHashMap::new));
 
-			int oldSlot = mc.player.getInventory().selectedSlot;
+			int oldSlot = mc.player.getInventory().getSelectedSlot();
 			int places = 0;
 			for (Entry<BlockPos, Float> e : placeBlocks.entrySet()) {
 				BlockPos block = e.getKey();
 
-				Vec3d eyeVec = mc.player.getEyePos();
+				Vec3 eyeVec = mc.player.getEyePosition();
 
-				Vec3d vec = Vec3d.ofCenter(block, 1);
+				Vec3 vec = Vec3.upFromBottomCenterOf(block, 1);
 				Direction dir = null;
 				for (Direction d : Direction.values()) {
-					Vec3d vd = WorldUtils.getLegitLookPos(block, d, true, 5);
+					Vec3 vd = WorldUtils.getLegitLookPos(block, d, true, 5);
 					if (vd != null && eyeVec.distanceTo(vd) <= eyeVec.distanceTo(vec)) {
 						vec = vd;
 						dir = d;
@@ -235,10 +237,10 @@ public class CrystalAura extends Module {
 					WorldUtils.facePosAuto(vec.x, vec.y, vec.z, getSetting(6).asRotate());
 				}
 
-				Hand hand = InventoryUtils.selectSlot(crystalSlot);
+				InteractionHand hand = InventoryUtils.selectSlot(crystalSlot);
 
 				render = block;
-				mc.interactionManager.interactBlock(mc.player, hand, new BlockHitResult(vec, dir, block, false));
+				mc.gameMode.useItemOn(mc.player, hand, new BlockHitResult(vec, dir, block, false));
 
 				places++;
 				if (places >= placeToggle.getChild(6).asSlider().getValueInt()) {
@@ -265,14 +267,14 @@ public class CrystalAura extends Module {
 		}
 	}
 
-	public Set<Vec3d> getCrystalPoses() {
-		Set<Vec3d> poses = new HashSet<>();
+	public Set<Vec3> getCrystalPoses() {
+		Set<Vec3> poses = new HashSet<>();
 
 		int range = (int) Math.floor(getSetting(7).asSlider().getValue());
 		for (int x = -range; x <= range; x++) {
 			for (int y = -range; y <= range; y++) {
 				for (int z = -range; z <= range; z++) {
-					BlockPos basePos = BlockPos.ofFloored(mc.player.getEyePos()).add(x, y, z);
+					BlockPos basePos = BlockPos.containing(mc.player.getEyePosition()).offset(x, y, z);
 
 					if (!canPlace(basePos) || (blacklist.containsKey(basePos) && getSetting(4).asToggle().getChild(2).asToggle().getState()))
 						continue;
@@ -291,8 +293,8 @@ public class CrystalAura extends Module {
 						}
 					}
 
-					if (mc.player.getPos().distanceTo(Vec3d.of(basePos).add(0.5, 1, 0.5)) <= getSetting(7).asSlider().getValue() + 0.25)
-						poses.add(Vec3d.of(basePos).add(0.5, 1, 0.5));
+					if (mc.player.position().distanceTo(Vec3.atLowerCornerOf(basePos).add(0.5, 1, 0.5)) <= getSetting(7).asSlider().getValue() + 0.25)
+						poses.add(Vec3.atLowerCornerOf(basePos).add(0.5, 1, 0.5));
 				}
 			}
 		}
@@ -301,16 +303,16 @@ public class CrystalAura extends Module {
 	}
 
 	private boolean canPlace(BlockPos basePos) {
-		BlockState baseState = mc.world.getBlockState(basePos);
+		BlockState baseState = mc.level.getBlockState(basePos);
 
 		if (baseState.getBlock() != Blocks.BEDROCK && baseState.getBlock() != Blocks.OBSIDIAN)
 			return false;
 
 		boolean oldPlace = getSetting(4).asToggle().getChild(1).asToggle().getState();
-		BlockPos placePos = basePos.up();
-		if (!mc.world.isAir(placePos) || (oldPlace && !mc.world.isAir(placePos.up())))
+		BlockPos placePos = basePos.above();
+		if (!mc.level.isEmptyBlock(placePos) || (oldPlace && !mc.level.isEmptyBlock(placePos.above())))
 			return false;
 
-		return mc.world.getOtherEntities(null, new Box(placePos.toCenterPos(), placePos.up(oldPlace ? 2 : 1).toCenterPos())).isEmpty();
+		return mc.level.getEntities(null, new AABB(Vec3.atCenterOf(placePos), Vec3.atCenterOf(placePos.above(oldPlace ? 2 : 1)))).isEmpty();
 	}
 }

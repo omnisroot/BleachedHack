@@ -8,16 +8,21 @@
  */
 package org.bleachhack.module.mods;
 
-import net.minecraft.block.*;
-import net.minecraft.item.HoeItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.predicate.entity.EntityPredicates;
-import net.minecraft.registry.tag.FluidTags;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.*;
-import net.minecraft.world.gen.feature.TreeFeature;
+import java.util.stream.StreamSupport;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.state.BlockState;
+
+import net.minecraft.world.level.block.*;
+import org.bleachhack.util.world.ItemTypes;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.*;
+import net.minecraft.world.phys.*;
+import net.minecraft.world.level.levelgen.feature.TreeFeature;
 import org.apache.commons.lang3.tuple.Pair;
 import org.bleachhack.event.events.EventTick;
 import org.bleachhack.eventbus.BleachSubscribe;
@@ -75,7 +80,7 @@ public class AutoFarm extends Module {
 		mossMap.entrySet().removeIf(e -> e.setValue(e.getValue() - 1) == 0);
 
 		double range = getSetting(0).asSlider().getValue();
-		int ceilRange = MathHelper.ceil(range);
+		int ceilRange = Mth.ceil(range);
 		SettingToggle tillSetting = getSetting(1).asToggle();
 		SettingToggle harvestSetting = getSetting(2).asToggle();
 		SettingToggle plantSetting = getSetting(3).asToggle();
@@ -83,67 +88,67 @@ public class AutoFarm extends Module {
 
 		// Special case for moss to maximize efficiency
 		if (bonemealSetting.getState() && bonemealSetting.getChild(6).asToggle().getState()) {
-			int slot = InventoryUtils.getSlot(true, i -> mc.player.getInventory().getStack(i).getItem() == Items.BONE_MEAL);
+			int slot = InventoryUtils.getSlot(true, i -> mc.player.getInventory().getItem(i).getItem() == Items.BONE_MEAL);
 			if (slot != -1) {
-				BlockPos bestBlock = BlockPos.streamOutwards(BlockPos.ofFloored(mc.player.getEyePos()), ceilRange, ceilRange, ceilRange)
-						.filter(b -> mc.player.getEyePos().distanceTo(Vec3d.ofCenter(b)) <= range && !mossMap.containsKey(b))
-						.map(b -> Pair.of(b.toImmutable(), getMossSpots(b)))
+				BlockPos bestBlock = StreamSupport.stream(BlockPos.withinClippedManhattan(BlockPos.containing(mc.player.getEyePosition()), ceilRange, ceilRange, ceilRange).spliterator(), false)
+						.filter(b -> mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(b)) <= range && !mossMap.containsKey(b))
+						.map(b -> Pair.of(b.immutable(), getMossSpots(b)))
 						.filter(p -> p.getRight() > 10)
 						.map(Pair::getLeft)
 						.min(Comparator.reverseOrder()).orElse(null);
 
 				if (bestBlock != null) {
-					if (!mc.world.isAir(bestBlock.up())) {
-						mc.interactionManager.updateBlockBreakingProgress(bestBlock.up(), Direction.UP);
+					if (!mc.level.isEmptyBlock(bestBlock.above())) {
+						mc.gameMode.continueDestroyBlock(bestBlock.above(), Direction.UP);
 					}
 
-					Hand hand = InventoryUtils.selectSlot(slot);
-					mc.interactionManager.interactBlock(mc.player, hand,
-							new BlockHitResult(Vec3d.ofCenter(bestBlock, 1), Direction.UP, bestBlock, false));
+					InteractionHand hand = InventoryUtils.selectSlot(slot);
+					mc.gameMode.useItemOn(mc.player, hand,
+							new BlockHitResult(Vec3.upFromBottomCenterOf(bestBlock, 1), Direction.UP, bestBlock, false));
 					mossMap.put(bestBlock, 100);
 					return;
 				}
 			}
 		}
 
-		for (BlockPos pos: BlockPos.iterateOutwards(BlockPos.ofFloored(mc.player.getEyePos()), ceilRange, ceilRange, ceilRange)) {
-			if (mc.player.getEyePos().distanceTo(Vec3d.ofCenter(pos)) > range)
+		for (BlockPos pos: BlockPos.withinClippedManhattan(BlockPos.containing(mc.player.getEyePosition()), ceilRange, ceilRange, ceilRange)) {
+			if (mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > range)
 				continue;
 
-			BlockState state = mc.world.getBlockState(pos);
+			BlockState state = mc.level.getBlockState(pos);
 			Block block = state.getBlock();
-			if (tillSetting.getState() && canTill(block) && mc.world.isAir(pos.up())) {
+			if (tillSetting.getState() && canTill(block) && mc.level.isEmptyBlock(pos.above())) {
 				if (!tillSetting.getChild(0).asToggle().getState()
-						|| BlockPos.stream(pos.getX() - 4, pos.getY(), pos.getZ() - 4, pos.getX() + 4, pos.getY(), pos.getZ() + 4).anyMatch(
-								b -> mc.world.getFluidState(b).isIn(FluidTags.WATER))) {
-					Hand hand = InventoryUtils.selectSlot(true, i -> mc.player.getInventory().getStack(i).getItem() instanceof HoeItem);
+						|| BlockPos.betweenClosedStream(pos.getX() - 4, pos.getY(), pos.getZ() - 4, pos.getX() + 4, pos.getY(), pos.getZ() + 4).anyMatch(
+								b -> mc.level.getFluidState(b).is(FluidTags.WATER))) {
+					InteractionHand hand = InventoryUtils.selectSlot(true, i -> ItemTypes.isHoe(mc.player.getInventory().getItem(i)));
 					
 					if (hand != null) {
-						mc.interactionManager.interactBlock(mc.player, hand,
-								new BlockHitResult(Vec3d.ofCenter(pos, 1), Direction.UP, pos, false));
+						mc.gameMode.useItemOn(mc.player, hand,
+								new BlockHitResult(Vec3.upFromBottomCenterOf(pos, 1), Direction.UP, pos, false));
 						return;
 					}
 				}
 			}
 
 			if (harvestSetting.getState()) {
-				if ((harvestSetting.getChild(0).asToggle().getState() && block instanceof CropBlock && ((CropBlock) block).isMature(state))
+				if ((harvestSetting.getChild(0).asToggle().getState() && block instanceof CropBlock && ((CropBlock) block).isMaxAge(state))
 						|| (harvestSetting.getChild(1).asToggle().getState() && block == Blocks.MELON)
 						|| (harvestSetting.getChild(1).asToggle().getState() && block == Blocks.PUMPKIN)
-						|| (harvestSetting.getChild(2).asToggle().getState() && block instanceof NetherWartBlock && state.get(NetherWartBlock.AGE) >= 3)
-						|| (harvestSetting.getChild(3).asToggle().getState() && block instanceof CocoaBlock && state.get(CocoaBlock.AGE) >= 2)
-						|| (harvestSetting.getChild(4).asToggle().getState() && block instanceof SweetBerryBushBlock && state.get(SweetBerryBushBlock.AGE) >= 3)
+						|| (harvestSetting.getChild(2).asToggle().getState() && block instanceof NetherWartBlock && state.getValue(NetherWartBlock.AGE) >= 3)
+						|| (harvestSetting.getChild(3).asToggle().getState() && block instanceof CocoaBlock && state.getValue(CocoaBlock.AGE) >= 2)
+						|| (harvestSetting.getChild(4).asToggle().getState() && block instanceof SweetBerryBushBlock && state.getValue(SweetBerryBushBlock.AGE) >= 3)
 						|| (harvestSetting.getChild(5).asToggle().getState() && shouldHarvestTallCrop(pos, block, SugarCaneBlock.class))
 						|| (harvestSetting.getChild(6).asToggle().getState() && shouldHarvestTallCrop(pos, block, CactusBlock.class))) {
-					mc.interactionManager.updateBlockBreakingProgress(pos, Direction.UP);
+					mc.gameMode.continueDestroyBlock(pos, Direction.UP);
 					return;
 				}
 			}
 
-			if (plantSetting.getState() && mc.world.getOtherEntities(null, new Box(pos.up()), EntityPredicates.VALID_LIVING_ENTITY).isEmpty()) {
-				if (block instanceof FarmlandBlock && mc.world.isAir(pos.up())) {
+			if (plantSetting.getState() && mc.level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, new AABB(pos.above()), EntitySelector.LIVING_ENTITY_STILL_ALIVE).isEmpty()) {
+				if (block instanceof FarmlandBlock && mc.level.isEmptyBlock(pos.above())) {
 					int slot = InventoryUtils.getSlot(true, i -> {
-						Item item = mc.player.getInventory().getStack(i).getItem();
+						Item item = mc.player.getInventory().getItem(i).getItem();
 
 						if (plantSetting.getChild(0).asToggle().getState() && (item == Items.WHEAT_SEEDS || item == Items.CARROT || item == Items.POTATO || item == Items.BEETROOT_SEEDS)) {
 							return true;
@@ -153,34 +158,34 @@ public class AutoFarm extends Module {
 					});
 
 					if (slot != -1) {
-						WorldUtils.placeBlock(pos.up(), slot, 0, false, false, true);
+						WorldUtils.placeBlock(pos.above(), slot, 0, false, false, true);
 						return;
 					}
 				}
 
-				if (block instanceof SoulSandBlock && mc.world.isAir(pos.up()) && plantSetting.getChild(2).asToggle().getState()) {
-					int slot = InventoryUtils.getSlot(true, i -> mc.player.getInventory().getStack(i).getItem() == Items.NETHER_WART);
+				if (block instanceof SoulSandBlock && mc.level.isEmptyBlock(pos.above()) && plantSetting.getChild(2).asToggle().getState()) {
+					int slot = InventoryUtils.getSlot(true, i -> mc.player.getInventory().getItem(i).getItem() == Items.NETHER_WART);
 
 					if (slot != -1) {
-						WorldUtils.placeBlock(pos.up(), slot, 0, false, false, true);
+						WorldUtils.placeBlock(pos.above(), slot, 0, false, false, true);
 						return;
 					}
 				}
 			}
 
 			if (bonemealSetting.getState()) {
-				int slot = InventoryUtils.getSlot(true, i -> mc.player.getInventory().getStack(i).getItem() == Items.BONE_MEAL);
+				int slot = InventoryUtils.getSlot(true, i -> mc.player.getInventory().getItem(i).getItem() == Items.BONE_MEAL);
 
 				if (slot != -1) {
-					if ((bonemealSetting.getChild(0).asToggle().getState() && block instanceof CropBlock && !((CropBlock) block).isMature(state))
-							|| (bonemealSetting.getChild(1).asToggle().getState() && block instanceof StemBlock && state.get(StemBlock.AGE) < StemBlock.MAX_AGE)
-							|| (bonemealSetting.getChild(2).asToggle().getState() && block instanceof CocoaBlock && state.get(CocoaBlock.AGE) < 2)
-							|| (bonemealSetting.getChild(3).asToggle().getState() && block instanceof SweetBerryBushBlock && state.get(SweetBerryBushBlock.AGE) < 3)
-							|| (bonemealSetting.getChild(4).asToggle().getState() && block instanceof MushroomPlantBlock)
+					if ((bonemealSetting.getChild(0).asToggle().getState() && block instanceof CropBlock && !((CropBlock) block).isMaxAge(state))
+							|| (bonemealSetting.getChild(1).asToggle().getState() && block instanceof StemBlock && state.getValue(StemBlock.AGE) < StemBlock.MAX_AGE)
+							|| (bonemealSetting.getChild(2).asToggle().getState() && block instanceof CocoaBlock && state.getValue(CocoaBlock.AGE) < 2)
+							|| (bonemealSetting.getChild(3).asToggle().getState() && block instanceof SweetBerryBushBlock && state.getValue(SweetBerryBushBlock.AGE) < 3)
+							|| (bonemealSetting.getChild(4).asToggle().getState() && block instanceof MushroomBlock)
 							|| (bonemealSetting.getChild(5).asToggle().getState() && (block instanceof SaplingBlock || block instanceof AzaleaBlock) && canPlaceSapling(pos))) {
-						Hand hand = InventoryUtils.selectSlot(slot);
-						mc.interactionManager.interactBlock(mc.player, hand,
-								new BlockHitResult(Vec3d.ofCenter(pos, 1), Direction.UP, pos, false));
+						InteractionHand hand = InventoryUtils.selectSlot(slot);
+						mc.gameMode.useItemOn(mc.player, hand,
+								new BlockHitResult(Vec3.upFromBottomCenterOf(pos, 1), Direction.UP, pos, false));
 						return;
 					}
 				}
@@ -190,18 +195,18 @@ public class AutoFarm extends Module {
 
 	private boolean shouldHarvestTallCrop(BlockPos pos, Block posBlock, Class<? extends Block> blockClass) {
 		return posBlock.getClass().equals(blockClass)
-				&& mc.world.getBlockState(pos.down()).getBlock().getClass().equals(blockClass)
-				&& !mc.world.getBlockState(pos.down(2)).getBlock().getClass().equals(blockClass);
+				&& mc.level.getBlockState(pos.below()).getBlock().getClass().equals(blockClass)
+				&& !mc.level.getBlockState(pos.below(2)).getBlock().getClass().equals(blockClass);
 	}
 
 	private int getMossSpots(BlockPos pos) {
-		if (mc.world.getBlockState(pos).getBlock() != Blocks.MOSS_BLOCK
-				|| mc.world.getBlockState(pos.up()).getHardness(mc.world, pos) != 0f) {
+		if (mc.level.getBlockState(pos).getBlock() != Blocks.MOSS_BLOCK
+				|| mc.level.getBlockState(pos.above()).getDestroySpeed(mc.level, pos) != 0f) {
 			return 0;
 		}
 
-		return (int) BlockPos.streamOutwards(pos, 3, 4, 3)
-				.filter(b -> isMossGrowableOn(mc.world.getBlockState(b).getBlock()) && mc.world.isAir(b.up()))
+		return (int) StreamSupport.stream(BlockPos.withinClippedManhattan(pos, 3, 4, 3).spliterator(), false)
+				.filter(b -> isMossGrowableOn(mc.level.getBlockState(b).getBlock()) && mc.level.getBlockState(b.above()).isAir())
 				.count();
 	}
 
@@ -212,8 +217,8 @@ public class AutoFarm extends Module {
 	}
 	
 	private boolean canPlaceSapling(BlockPos pos) {
-		return BlockPos.stream(pos.getX() - 1, pos.getY() + 1, pos.getZ() - 1, pos.getX() + 1, pos.getY() + 5, pos.getZ() + 1)
-				.allMatch(b -> TreeFeature.canReplace(mc.world, b));
+		return BlockPos.betweenClosedStream(pos.getX() - 1, pos.getY() + 1, pos.getZ() - 1, pos.getX() + 1, pos.getY() + 5, pos.getZ() + 1)
+				.allMatch(b -> TreeFeature.validTreePos(mc.level, b));
 	}
 	
 	private boolean canTill(Block block) {

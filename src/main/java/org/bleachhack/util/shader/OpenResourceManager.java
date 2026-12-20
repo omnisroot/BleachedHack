@@ -1,11 +1,11 @@
 package org.bleachhack.util.shader;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.resource.Resource;
-import net.minecraft.resource.ResourceManager;
-import net.minecraft.resource.ResourcePack;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -47,31 +47,31 @@ public class OpenResourceManager implements ResourceManager {
 			return parent.getResource(id);
 
 		if ("__url__".equals(id.getNamespace()))
-			return Optional.of(new Resource(MinecraftClient.getInstance().getDefaultResourcePack(), () -> parseURL(id.getPath())));
+			return Optional.of(new Resource(Minecraft.getInstance().getVanillaPackResources(), () -> parseURL(id.getPath())));
 
 		// Scuffed resource loader
 		Path path = FabricLoader.getInstance().getModContainer(id.getNamespace()).get().findPath("assets/" + id.getNamespace() + "/" + id.getPath()).get();
-		return Optional.of(new Resource(MinecraftClient.getInstance().getDefaultResourcePack(), () -> Files.newInputStream(path)));
+		return Optional.of(new Resource(Minecraft.getInstance().getVanillaPackResources(), () -> Files.newInputStream(path)));
 	}
 
 	@Override
 	public Set<String> getAllNamespaces() {
-		return parent.getAllNamespaces();
+		return parent.getNamespaces();
 	}
 
 	@Override
 	public List<Resource> getAllResources(Identifier id) {
-		return parent.getAllResources(id);
+		return parent.getResourceStack(id);
 	}
 
 	@Override
 	public Map<Identifier, Resource> findResources(String startingPath, Predicate<Identifier> allowedPathPredicate) {
-		return parent.findResources(startingPath, allowedPathPredicate);
+		return parent.listResources(startingPath, allowedPathPredicate);
 	}
 
 	@Override
-	public Stream<ResourcePack> streamResourcePacks() {
-		return parent.streamResourcePacks();
+	public Stream<PackResources> streamResourcePacks() {
+		return parent.listPacks();
 	}
 
 	private InputStream parseURL(String path) throws IOException {

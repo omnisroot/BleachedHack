@@ -9,28 +9,28 @@
 package org.bleachhack.util;
 
 import io.netty.buffer.Unpooled;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 
 /* Mojang how */
 /* HOW */
 public class PlayerInteractEntityC2SUtils {
 
-	public static Entity getEntity(PlayerInteractEntityC2SPacket packet) {
-		PacketByteBuf packetBuf = new PacketByteBuf(Unpooled.buffer());
+	public static Entity getEntity(ServerboundInteractPacket packet) {
+		FriendlyByteBuf packetBuf = new FriendlyByteBuf(Unpooled.buffer());
 		packet.write(packetBuf);
 
-		return MinecraftClient.getInstance().world.getEntityById(packetBuf.readVarInt());
+		return Minecraft.getInstance().level.getEntity(packetBuf.readVarInt());
 	}
 	
-	public static InteractType getInteractType(PlayerInteractEntityC2SPacket packet) {
-		PacketByteBuf packetBuf = new PacketByteBuf(Unpooled.buffer());
+	public static InteractType getInteractType(ServerboundInteractPacket packet) {
+		FriendlyByteBuf packetBuf = new FriendlyByteBuf(Unpooled.buffer());
 		packet.write(packetBuf);
 
 		packetBuf.readVarInt();
-		return packetBuf.readEnumConstant(InteractType.class);
+		return packetBuf.readEnum(InteractType.class);
 	}
 
 	public enum InteractType {

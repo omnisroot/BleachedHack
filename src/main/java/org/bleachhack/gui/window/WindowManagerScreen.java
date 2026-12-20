@@ -9,10 +9,10 @@
 package org.bleachhack.gui.window;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.item.ItemStack;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.CellInhabitant;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
 import org.apache.commons.lang3.tuple.Triple;
 import org.bleachhack.gui.window.widget.WindowButtonWidget;
 
@@ -27,7 +27,7 @@ public class WindowManagerScreen extends WindowScreen {
 
 	@SafeVarargs
 	public WindowManagerScreen(Triple<WindowScreen, String, ItemStack>... windows) {
-		super(Text.empty(), false);
+		super(Component.empty(), false);
 		this.windows = windows;
 	}
 
@@ -50,12 +50,12 @@ public class WindowManagerScreen extends WindowScreen {
 	public void selectWindow(int s) {
 		selected = s;
 		for (Triple<WindowScreen, String, ItemStack> t: windows) {
-			remove(t.getLeft());
+			removeWidget(t.getLeft());
 		}
 
-		getSelectedScreen().init(client, width, height - 16);
-		addDrawable(getSelectedScreen());
-		((List<Element>) children()).add(getSelectedScreen());
+		getSelectedScreen().init(minecraft, width, height - 16);
+		addRenderableOnly(getSelectedScreen());
+		((List<CellInhabitant>) children()).add(getSelectedScreen());
 	}
 
 	public WindowScreen getSelectedScreen() {
@@ -106,7 +106,7 @@ public class WindowManagerScreen extends WindowScreen {
 		}
 
 		@Override
-		public void render(DrawContext drawContext, int windowX, int windowY, int mouseX, int mouseY) {
+		public void render(GuiGraphicsExtractor drawContext, int windowX, int windowY, int mouseX, int mouseY) {
 			int bx1 = windowX + x1;
 			int by1 = windowY + y1;
 			int bx2 = windowX + x2;
@@ -122,10 +122,10 @@ public class WindowManagerScreen extends WindowScreen {
 
 			drawContext.drawItem(item, (int) ((bx1 + 2) / 0.7), (int) ((by1 - 6 + (by2 - by1) / 2.0) / 0.7));
 
-			RenderSystem.getModelViewStack().pop();
+			RenderSystem.getModelViewStack().popPose();
 			RenderSystem.applyModelViewMatrix();
 
-			drawContext.drawTextWithShadow(mc.textRenderer, text, bx1 + 16, by1 + (by2 - by1) / 2 - 4, -1);
+			drawContext.text(mc.font, text, bx1 + 16, by1 + (by2 - by1) / 2 - 4, -1);
 		}
 	}
 }

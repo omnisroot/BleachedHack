@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import net.minecraft.client.gl.PostEffectProcessor;
+import net.minecraft.client.renderer.PostChain;
 import org.bleachhack.event.events.EventRenderShader;
 import org.bleachhack.eventbus.BleachSubscribe;
 import org.bleachhack.module.Module;
@@ -22,12 +22,12 @@ import org.bleachhack.setting.module.SettingMode;
 
 import com.google.gson.JsonSyntaxException;
 
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 
 public class ShaderRender extends Module {
 
 	private Identifier lastId = null;
-	private PostEffectProcessor lastShader = null;
+	private PostChain lastShader = null;
 	private int lastWidth;
 	private int lastHeight;
 
@@ -41,30 +41,30 @@ public class ShaderRender extends Module {
 		
 		for (String s: getSetting(0).asMode().modes) {
 			if (s.equals("Vibrant")) {
-				shaders.add(new Identifier("shaders/post/color_convolve.json"));
+				shaders.add(Identifier.parse("shaders/post/color_convolve.json"));
 			} else if (s.equals("Scanline")) {
-				shaders.add(new Identifier("shaders/post/scan_pincushion.json"));
+				shaders.add(Identifier.parse("shaders/post/scan_pincushion.json"));
 			} else {
-				shaders.add(new Identifier("shaders/post/" + s.toLowerCase(Locale.ENGLISH) + ".json"));
+				shaders.add(Identifier.parse("shaders/post/" + s.toLowerCase(Locale.ENGLISH) + ".json"));
 			}
 		}
 	}
 
 	@BleachSubscribe
 	public void onWorldRender(EventRenderShader event) {
-		if (lastShader == null || lastWidth != mc.getWindow().getFramebufferWidth() || lastHeight != mc.getWindow().getFramebufferHeight()
+		if (lastShader == null || lastWidth != mc.getWindow().getWidth() || lastHeight != mc.getWindow().getHeight()
 				|| !shaders.get(getSetting(0).asMode().getMode()).equals(lastId)) {
 			lastId = shaders.get(getSetting(0).asMode().getMode());
-			lastWidth = mc.getWindow().getFramebufferWidth();
-			lastHeight = mc.getWindow().getFramebufferHeight();
+			lastWidth = mc.getWindow().getWidth();
+			lastHeight = mc.getWindow().getHeight();
 
 			try {
 				if (lastShader != null) {
 					lastShader.close();
 				}
 
-				lastShader = new PostEffectProcessor(mc.getTextureManager(), mc.getResourceManager(), mc.getFramebuffer(), lastId);
-				lastShader.setupDimensions(mc.getWindow().getFramebufferWidth(), mc.getWindow().getFramebufferHeight());
+				lastShader = new PostChain(mc.getTextureManager(), mc.getResourceManager(), mc.getMainRenderTarget(), lastId);
+				lastShader.grow(mc.getWindow().getWidth(), mc.getWindow().getHeight());
 			} catch (JsonSyntaxException | IOException e) {
 				e.printStackTrace();
 			}

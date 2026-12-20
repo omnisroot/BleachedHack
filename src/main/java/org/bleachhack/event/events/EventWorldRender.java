@@ -8,37 +8,31 @@
  */
 package org.bleachhack.event.events;
 
-import net.minecraft.client.util.math.MatrixStack;
 import org.bleachhack.event.Event;
 
+/*
+ * 26.3: world geometry is drawn through the Gizmos API (see Renderer), which is
+ * global for the frame, so the event no longer carries a buffer or matrix stack.
+ */
 public class EventWorldRender extends Event {
 
 	protected float partialTicks;
-	protected MatrixStack matrices;
-	
+
 	public static class Pre extends EventWorldRender {
 
-		public Pre(float partialTicks, MatrixStack matrices) {
+		public Pre(float partialTicks) {
 			this.partialTicks = partialTicks;
-			this.matrices = matrices;
 		}
-		
 	}
-	
+
 	public static class Post extends EventWorldRender {
 
-		public Post(float partialTicks, MatrixStack matrices) {
+		public Post(float partialTicks) {
 			this.partialTicks = partialTicks;
-			this.matrices = matrices;
 		}
-		
 	}
 
 	public float getPartialTicks() {
 		return partialTicks;
-	}
-	
-	public MatrixStack getMatrices() {
-		return matrices;
 	}
 }

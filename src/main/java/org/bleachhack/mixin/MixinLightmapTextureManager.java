@@ -8,17 +8,16 @@
  */
 package org.bleachhack.mixin;
 
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.client.renderer.Lightmap;
+import net.minecraft.world.level.dimension.DimensionType;
 import org.bleachhack.BleachHack;
 import org.bleachhack.event.events.EventLightTex;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(LightmapTextureManager.class)
+@Mixin(Lightmap.class)
 public class MixinLightmapTextureManager {
 
 	@Inject(method = "getBrightness", at = @At("RETURN"), cancellable = true)
@@ -26,12 +25,5 @@ public class MixinLightmapTextureManager {
 		EventLightTex.Brightness event = new EventLightTex.Brightness(type, lightLevel, cir.getReturnValueF());
 		BleachHack.eventBus.post(event);
 		cir.setReturnValue(event.getBrightness());
-	}
-
-	@Redirect(method = "update", at = @At(value = "INVOKE", target = "Ljava/lang/Double;floatValue()F", ordinal = 1))
-	private float update_floatValue(Double instance) {
-		EventLightTex.Gamma event = new EventLightTex.Gamma(instance.floatValue());
-		BleachHack.eventBus.post(event);
-		return event.getGamma();
 	}
 }

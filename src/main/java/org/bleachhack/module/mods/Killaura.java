@@ -8,6 +8,7 @@
  */
 package org.bleachhack.module.mods;
 
+import net.minecraft.world.item.component.SwingAnimation;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -26,19 +27,19 @@ import org.bleachhack.setting.module.SettingToggle;
 import org.bleachhack.util.world.EntityUtils;
 import org.bleachhack.util.world.WorldUtils;
 
-import net.minecraft.entity.projectile.AbstractFireballEntity;
-import net.minecraft.entity.projectile.ShulkerBulletEntity;
+import net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile;
+import net.minecraft.world.entity.projectile.ShulkerBullet;
 
 import com.google.common.collect.Streams;
 
-import net.minecraft.client.render.debug.DebugRenderer;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket.Mode;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.renderer.debug.DebugRenderer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 public class Killaura extends Module {
 
@@ -72,7 +73,7 @@ public class Killaura extends Module {
 		int reqDelay = (int) Math.rint(20 / getSetting(12).asSlider().getValue());
 
 		boolean cooldownDone = getSetting(10).asToggle().getState()
-				? mc.player.getAttackCooldownProgress(mc.getTickDelta()) == 1.0f
+				? mc.player.getAttackStrengthScale(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true)) == 1.0f
 				: (delay > reqDelay || reqDelay == 0);
 
 		if (cooldownDone) {
@@ -80,19 +81,19 @@ public class Killaura extends Module {
 				boolean shouldRotate = getSetting(8).asRotate().getState() && DebugRenderer.getTargetedEntity(mc.player, 7).orElse(null) != e;
 
 				if (shouldRotate) {
-					WorldUtils.facePosAuto(e.getX(), e.getY() + e.getHeight() / 2, e.getZ(), getSetting(8).asRotate());
+					WorldUtils.facePosAuto(e.getX(), e.getY() + e.getBbHeight() / 2, e.getZ(), getSetting(8).asRotate());
 				}
 
 				boolean wasSprinting = mc.player.isSprinting();
 
 				if (wasSprinting)
-					mc.player.networkHandler.sendPacket(new ClientCommandC2SPacket(mc.player, Mode.STOP_SPRINTING));
+					mc.player.connection.send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING));
 
-				mc.interactionManager.attackEntity(mc.player, e);
-				mc.player.swingHand(Hand.MAIN_HAND);
+				mc.gameMode.attack(mc.player, e);
+				mc.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
 
 				if (wasSprinting)
-					mc.player.networkHandler.sendPacket(new ClientCommandC2SPacket(mc.player, Mode.START_SPRINTING));
+					mc.player.connection.send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.START_SPRINTING));
 
 				delay = 0;
 			}
@@ -111,14 +112,14 @@ public class Killaura extends Module {
 
 			targets = Stream.of(entity.get());
 		} else {
-			targets = Streams.stream(mc.world.getEntities());
+			targets = Streams.stream(mc.level.entitiesForRendering());
 		}
 
 		Comparator<Entity> comparator;
 
 		if (getSetting(0).asMode().getMode() == 0) {
 			comparator = Comparator.comparing(e -> {
-				Vec3d center = e.getBoundingBox().getCenter();
+				Vec3 center = e.getBoundingBox().getCenter();
 
 				double diffX = center.x - mc.player.getX();
 				double diffY = center.y - mc.player.getEyeY();
@@ -129,7 +130,7 @@ public class Killaura extends Module {
 				float yaw = (float) Math.toDegrees(Math.atan2(diffZ, diffX)) - 90F;
 				float pitch = (float) -Math.toDegrees(Math.atan2(diffY, diffXZ));
 
-				return Math.abs(MathHelper.wrapDegrees(yaw - mc.player.getYaw())) + Math.abs(MathHelper.wrapDegrees(pitch - mc.player.getPitch()));
+				return Math.abs(Mth.wrapDegrees(yaw - mc.player.getYRot())) + Math.abs(Mth.wrapDegrees(pitch - mc.player.getXRot()));
 			});
 		} else {
 			comparator = Comparator.comparing(mc.player::distanceTo);
@@ -138,12 +139,12 @@ public class Killaura extends Module {
 		return targets
 				.filter(e -> EntityUtils.isAttackable(e, true)
 						&& mc.player.distanceTo(e) <= getSetting(11).asSlider().getValue()
-						&& (mc.player.canSee(e) || !getSetting(9).asToggle().getState()))
+						&& (mc.player.hasLineOfSight(e) || !getSetting(9).asToggle().getState()))
 				.filter(e -> (EntityUtils.isPlayer(e) && getSetting(1).asToggle().getState())
 						|| (EntityUtils.isMob(e) && getSetting(2).asToggle().getState())
 						|| (EntityUtils.isAnimal(e) && getSetting(3).asToggle().getState())
-						|| (e instanceof ArmorStandEntity && getSetting(4).asToggle().getState())
-						|| ((e instanceof ShulkerBulletEntity || e instanceof AbstractFireballEntity) && getSetting(5).asToggle().getState()))
+						|| (e instanceof ArmorStand && getSetting(4).asToggle().getState())
+						|| ((e instanceof ShulkerBullet || e instanceof AbstractHurtingProjectile) && getSetting(5).asToggle().getState()))
 				.sorted(comparator)
 				.limit(getSetting(7).asToggle().getState() ? getSetting(7).asToggle().getChild(0).asSlider().getValueLong() : 1L)
 				.collect(Collectors.toList());

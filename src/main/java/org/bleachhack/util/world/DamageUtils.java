@@ -8,46 +8,95 @@
  */
 package org.bleachhack.util.world;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.*;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.EntityTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.explosion.Explosion;
+import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ServerExplosion;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public class DamageUtils {
 
-	private static final MinecraftClient mc = MinecraftClient.getInstance();
+	private static final Minecraft mc = Minecraft.getInstance();
 
-	public static float getItemAttackDamage(ItemStack stack) {
-		float damage = 1f
-				+ (float) stack.getAttributeModifiers(EquipmentSlot.MAINHAND).get(EntityAttributes.GENERIC_ATTACK_DAMAGE)
-				.stream()
-				.mapToDouble(e -> e.getValue())
-				.findFirst().orElse(0);
-
-		return damage + EnchantmentHelper.getAttackDamage(stack, EntityGroup.DEFAULT);
+	// 26.3: enchantment effects are data driven and only run on the server, so the client
+	// estimates them from the vanilla enchantment levels.
+	private static int level(ResourceKey<Enchantment> key, ItemStack stack) {
+		return EnchantUtils.level(key, stack);
 	}
 
-	public static float getAttackDamage(PlayerEntity attacker, Entity target) {
-		float cooldown = attacker.getAttackCooldownProgress(0.5F);
+	private static float modifierDamage(ItemStack stack) {
+		float[] damage = { 0f };
+		stack.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+			if (attribute.is(Attributes.ATTACK_DAMAGE))
+				damage[0] += (float) modifier.amount();
+		});
 
-		float damage = (float) attacker.getAttributeValue(EntityAttributes.GENERIC_ATTACK_DAMAGE)
-				+ (float) attacker.getMainHandStack().getAttributeModifiers(EquipmentSlot.MAINHAND).get(EntityAttributes.GENERIC_ATTACK_DAMAGE)
-				.stream()
-				.mapToDouble(e -> e.getValue())
-				.findFirst().orElse(0);
+		return damage[0];
+	}
+
+	private static float enchantDamage(ItemStack stack, Entity target) {
+		float bonus = 0f;
+		int sharpness = level(Enchantments.SHARPNESS, stack);
+		if (sharpness > 0)
+			bonus += 0.5f * sharpness + 0.5f;
+
+		if (target != null && target.getType().builtInRegistryHolder().is(EntityTypeTags.SENSITIVE_TO_SMITE))
+			bonus += 2.5f * level(Enchantments.SMITE, stack);
+
+		if (target != null && target.getType().builtInRegistryHolder().is(EntityTypeTags.SENSITIVE_TO_BANE_OF_ARTHROPODS))
+			bonus += 2.5f * level(Enchantments.BANE_OF_ARTHROPODS, stack);
+
+		return bonus;
+	}
+
+	private static int protection(Entity target, boolean explosion) {
+		if (!(target instanceof LivingEntity living))
+			return 0;
+
+		int prot = 0;
+		for (EquipmentSlot slot : EquipmentSlot.values()) {
+			if (!slot.isArmor())
+				continue;
+
+			ItemStack stack = living.getItemBySlot(slot);
+			prot += level(Enchantments.PROTECTION, stack);
+			if (explosion)
+				prot += 2 * level(Enchantments.BLAST_PROTECTION, stack);
+		}
+
+		return prot;
+	}
+
+	public static float getItemAttackDamage(ItemStack stack) {
+		return 1f + modifierDamage(stack) + enchantDamage(stack, null);
+	}
+
+	public static float getAttackDamage(Player attacker, Entity target) {
+		float cooldown = attacker.getAttackStrengthScale(0.5F);
+
+		// 26.3: the held item's modifiers are already part of the attribute value.
+		float damage = (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
 
 		damage *= 0.2f + cooldown * cooldown * 0.8f;
-		float enchDamage = EnchantmentHelper.getAttackDamage(
-				attacker.getMainHandStack(), target instanceof LivingEntity ? ((LivingEntity) target).getGroup() : EntityGroup.DEFAULT) * cooldown;
+		float enchDamage = enchantDamage(attacker.getMainHandItem(), target) * cooldown;
 
 		if (damage <= 0f && enchDamage <= 0f) {
 			return 0f;
@@ -56,11 +105,11 @@ public class DamageUtils {
 		// Crits
 		if (cooldown > 0.9
 				&& attacker.fallDistance > 0.0F
-				&& !attacker.isOnGround()
-				&& !attacker.isClimbing()
-				&& !attacker.isTouchingWater()
-				&& !attacker.hasStatusEffect(StatusEffects.BLINDNESS)
-				&& !attacker.hasVehicle()
+				&& !attacker.onGround()
+				&& !attacker.onClimbable()
+				&& !attacker.isInWater()
+				&& !attacker.hasEffect(MobEffects.BLINDNESS)
+				&& !attacker.isPassenger()
 				&& !attacker.isSprinting()
 				&& target instanceof LivingEntity) {
 			damage *= 1.5f;
@@ -71,12 +120,13 @@ public class DamageUtils {
 		if (target instanceof LivingEntity) {
 			LivingEntity livingTarget = (LivingEntity) target;
 			// Armor
-			damage = DamageUtil.getDamageLeft(damage, livingTarget.getArmor(),
-					(float) livingTarget.getAttributeValue(EntityAttributes.GENERIC_ARMOR_TOUGHNESS));
+			DamageSource source = mc.level.damageSources().playerAttack(attacker);
+			damage = CombatRules.getDamageAfterAbsorb(livingTarget, damage, source, livingTarget.getArmorValue(),
+					(float) livingTarget.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
 
 			// Enchantments
-			if (livingTarget.hasStatusEffect(StatusEffects.RESISTANCE)) {
-				int resistance = 25 - (livingTarget.getStatusEffect(StatusEffects.RESISTANCE).getAmplifier() + 1) * 5;
+			if (livingTarget.hasEffect(MobEffects.RESISTANCE)) {
+				int resistance = 25 - (livingTarget.getEffect(MobEffects.RESISTANCE).getAmplifier() + 1) * 5;
 				float resistance_1 = damage * resistance;
 				damage = Math.max(resistance_1 / 25f, 0f);
 			}
@@ -85,58 +135,58 @@ public class DamageUtils {
 		if (damage <= 0f) {
 			damage = 0f;
 		} else {
-			int protAmount = EnchantmentHelper.getProtectionAmount(target.getArmorItems(), mc.world.getDamageSources().playerAttack(attacker));
+			int protAmount = protection(target, false);
 			if (protAmount > 0) {
-				damage = DamageUtil.getInflictedDamage(damage, protAmount);
+				damage = CombatRules.getDamageAfterMagicAbsorb(damage, protAmount);
 			}
 		}
 
 		return damage;
 	}
 
-	public static float getExplosionDamage(Vec3d explosionPos, float power, LivingEntity target) {
-		if (mc.world.getDifficulty() == Difficulty.PEACEFUL)
+	public static float getExplosionDamage(Vec3 explosionPos, float power, LivingEntity target) {
+		if (mc.level.getDifficulty() == Difficulty.PEACEFUL)
 			return 0f;
 
 		double maxDist = power * 2;
-		if (!mc.world.getOtherEntities(null, new Box(
-				MathHelper.floor(explosionPos.x - maxDist - 1.0),
-				MathHelper.floor(explosionPos.y - maxDist - 1.0),
-				MathHelper.floor(explosionPos.z - maxDist - 1.0),
-				MathHelper.floor(explosionPos.x + maxDist + 1.0),
-				MathHelper.floor(explosionPos.y + maxDist + 1.0),
-				MathHelper.floor(explosionPos.z + maxDist + 1.0))).contains(target)) {
+		if (!mc.level.getEntities(null, new AABB(
+				Mth.floor(explosionPos.x - maxDist - 1.0),
+				Mth.floor(explosionPos.y - maxDist - 1.0),
+				Mth.floor(explosionPos.z - maxDist - 1.0),
+				Mth.floor(explosionPos.x + maxDist + 1.0),
+				Mth.floor(explosionPos.y + maxDist + 1.0),
+				Mth.floor(explosionPos.z + maxDist + 1.0))).contains(target)) {
 			return 0f;
 		}
 
 		if (!target.isInvulnerable()) {
-			double distExposure = Math.sqrt(target.squaredDistanceTo(explosionPos)) / maxDist;
+			double distExposure = Math.sqrt(target.distanceToSqr(explosionPos)) / maxDist;
 			if (distExposure <= 1.0) {
 				double xDiff = target.getX() - explosionPos.x;
 				double yDiff = target.getEyeY() - explosionPos.y;
 				double zDiff = target.getZ() - explosionPos.z;
 				double diff = Math.sqrt(xDiff * xDiff + yDiff * yDiff + zDiff * zDiff);
 				if (diff != 0.0) {
-					double exposure = Explosion.getExposure(explosionPos, target);
+					double exposure = ServerExplosion.getSeenPercent(explosionPos, target);
 					double finalExposure = (1.0 - distExposure) * exposure;
 
 					float toDamage = (float) Math.floor((finalExposure * finalExposure + finalExposure) / 2.0 * 7.0 * maxDist + 1.0);
 
-					if (target instanceof PlayerEntity) {
-						if (mc.world.getDifficulty() == Difficulty.EASY) {
+					if (target instanceof Player) {
+						if (mc.level.getDifficulty() == Difficulty.EASY) {
 							toDamage = Math.min(toDamage / 2f + 1f, toDamage);
-						} else if (mc.world.getDifficulty() == Difficulty.HARD) {
+						} else if (mc.level.getDifficulty() == Difficulty.HARD) {
 							toDamage = toDamage * 3f / 2f;
 						}
 					}
 
 					// Armor
-					toDamage = DamageUtil.getDamageLeft(toDamage, target.getArmor(),
-							(float) target.getAttributeInstance(EntityAttributes.GENERIC_ARMOR_TOUGHNESS).getValue());
+					toDamage = CombatRules.getDamageAfterAbsorb(target, toDamage, mc.level.damageSources().explosion(null, null), target.getArmorValue(),
+							(float) target.getAttribute(Attributes.ARMOR_TOUGHNESS).getValue());
 
 					// Enchantments
-					if (target.hasStatusEffect(StatusEffects.RESISTANCE)) {
-						int resistance = 25 - (target.getStatusEffect(StatusEffects.RESISTANCE).getAmplifier() + 1) * 5;
+					if (target.hasEffect(MobEffects.RESISTANCE)) {
+						int resistance = 25 - (target.getEffect(MobEffects.RESISTANCE).getAmplifier() + 1) * 5;
 						float resistance_1 = toDamage * resistance;
 						toDamage = Math.max(resistance_1 / 25f, 0f);
 					}
@@ -144,9 +194,9 @@ public class DamageUtils {
 					if (toDamage <= 0f) {
 						toDamage = 0f;
 					} else {
-						int protAmount = EnchantmentHelper.getProtectionAmount(target.getArmorItems(), mc.world.getDamageSources().explosion(null, null));
+						int protAmount = protection(target, true);
 						if (protAmount > 0) {
-							toDamage = DamageUtil.getInflictedDamage(toDamage, protAmount);
+							toDamage = CombatRules.getDamageAfterMagicAbsorb(toDamage, protAmount);
 						}
 					}
 
@@ -159,7 +209,7 @@ public class DamageUtils {
 	}
 
 	public static boolean willKill(LivingEntity target, float damage) {
-		if (target.getMainHandStack().getItem() == Items.TOTEM_OF_UNDYING || target.getOffHandStack().getItem() == Items.TOTEM_OF_UNDYING) {
+		if (target.getMainHandItem().getItem() == Items.TOTEM_OF_UNDYING || target.getOffhandItem().getItem() == Items.TOTEM_OF_UNDYING) {
 			return false;
 		}
 
@@ -167,7 +217,7 @@ public class DamageUtils {
 	}
 
 	public static boolean willPop(LivingEntity target, float damage) {
-		if (target.getMainHandStack().getItem() != Items.TOTEM_OF_UNDYING && target.getOffHandStack().getItem() != Items.TOTEM_OF_UNDYING) {
+		if (target.getMainHandItem().getItem() != Items.TOTEM_OF_UNDYING && target.getOffhandItem().getItem() != Items.TOTEM_OF_UNDYING) {
 			return false;
 		}
 

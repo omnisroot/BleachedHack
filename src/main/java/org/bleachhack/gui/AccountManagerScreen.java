@@ -16,15 +16,15 @@ import com.mojang.authlib.minecraft.MinecraftProfileTexture.Type;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.session.Session;
-import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.User;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.util.DefaultSkinHelper;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import org.apache.commons.lang3.tuple.Pair;
 import org.bleachhack.gui.window.Window;
 import org.bleachhack.gui.window.WindowScreen;
@@ -56,7 +56,7 @@ public class AccountManagerScreen extends WindowScreen {
 	private WindowTextWidget loginResult;
 
 	public AccountManagerScreen() {
-		super(Text.literal("Account Manager"));
+		super(Component.literal("Account Manager"));
 	}
 
 	public void init() {
@@ -73,16 +73,16 @@ public class AccountManagerScreen extends WindowScreen {
 		int listW = Math.max(140, w / 3);
 
 		// Right side
-		loginResult = mainWindow.addWidget(new WindowTextWidget(loginResult != null ? loginResult.getText() : Text.empty(), true, listW + 11, 96, 0xc0c0c0));
+		loginResult = mainWindow.addWidget(new WindowTextWidget(loginResult != null ? loginResult.getText() : Component.empty(), true, listW + 11, 96, 0xc0c0c0));
 
 		mainWindow.addWidget(new WindowButtonWidget(w - 70, h - 22, w - 3, h - 3, "Login", () -> {
 			Account account = accounts.get(selected);
 			for (int i = 0; i < textFieldWidgets.size(); i++) {
-				account.input[i] = textFieldWidgets.get(i).textField.getText();
+				account.input[i] = textFieldWidgets.get(i).textField.getValue();
 			}
 
 			AuthenticationException exception = account.login();
-			loginResult.setText(Text.literal(exception == null ? "§aLogin Successful!" : "§c" + exception.getMessage()));
+			loginResult.setText(Component.literal(exception == null ? "§aLogin Successful!" : "§c" + exception.getMessage()));
 			account.success = exception == null ? 2 : 1;
 			saveAccounts();
 		}));
@@ -125,29 +125,29 @@ public class AccountManagerScreen extends WindowScreen {
 				width / 2 - 96,
 				height / 2 - 17,
 				width / 2 + 96,
-				height / 2 + 17, "Add Account..", new ItemStack(Items.LIME_GLAZED_TERRACOTTA), true));
+				height / 2 + 17, "Add Account..", new ItemStack(Items.GLAZED_TERRACOTTA.lime()), true));
 
 		typeWindow.addWidget(new WindowButtonWidget(3, 15, 189, 31, "No Auth",
-				() -> openAddAccWindow(AccountType.NO_AUTH, "No Auth", new ItemStack(Items.LIGHT_BLUE_GLAZED_TERRACOTTA))));
+				() -> openAddAccWindow(AccountType.NO_AUTH, "No Auth", new ItemStack(Items.GLAZED_TERRACOTTA.lightBlue()))));
 		/*typeWindow.addWidget(new WindowButtonWidget(66, 15, 126, 31, "Mojang",
-				() -> openAddAccWindow(AccountType.MOJANG, "Mojang", new ItemStack(Items.GREEN_GLAZED_TERRACOTTA))));
+				() -> openAddAccWindow(AccountType.MOJANG, "Mojang", new ItemStack(Items.GLAZED_TERRACOTTA.green()))));
 		typeWindow.addWidget(new WindowButtonWidget(129, 15, 189, 31, "Microsoft",
-				() -> openAddAccWindow(AccountType.MICROSOFT, "Microsoft", new ItemStack(Items.PURPLE_GLAZED_TERRACOTTA))));*/
+				() -> openAddAccWindow(AccountType.MICROSOFT, "Microsoft", new ItemStack(Items.GLAZED_TERRACOTTA.purple()))));*/
 	}
 
-	public void render(DrawContext drawContext, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphicsExtractor drawContext, int mouseX, int mouseY, float delta) {
 		this.renderBackground(drawContext, mouseX, mouseY, delta);
 
 		drawContext.drawTextWithShadow(textRenderer, "Fabric: " + FabricLoader.getInstance().getModContainer("fabricloader").get().getMetadata().getVersion().getFriendlyString(),
 				4, height - 30, -1);
-		drawContext.drawTextWithShadow(textRenderer, "Minecraft: " + SharedConstants.getGameVersion().getName(), 4, height - 20, -1);
-		drawContext.drawTextWithShadow(textRenderer, "Logged in as: §a" + client.getSession().getUsername(), 4, height - 10, -1);
+		drawContext.drawTextWithShadow(font, "Minecraft: " + SharedConstants.getCurrentVersion().name(), 4, height - 20, -1);
+		drawContext.text(font, "Logged in as: §a" + minecraft.getUser().getName(), 4, height - 10, -1);
 
 		hovered = -1;
 		super.render(drawContext, mouseX, mouseY, delta);
 	}
 
-	public void onRenderWindow(DrawContext drawContext, int window, int mouseX, int mouseY) {
+	public void onRenderWindow(GuiGraphicsExtractor drawContext, int window, int mouseX, int mouseY) {
 		super.onRenderWindow(drawContext, window, mouseX, mouseY);
 
 		if (window == 0) {
@@ -176,7 +176,7 @@ public class AccountManagerScreen extends WindowScreen {
 		}
 	}
 
-	private void drawEntry(DrawContext drawContext, Account acc, int x, int y, int width, int height, int color) {
+	private void drawEntry(GuiGraphicsExtractor drawContext, Account acc, int x, int y, int width, int height, int color) {
 		Window.fill(drawContext, x, y, x + width, y + height, color);
 
 		if (acc.bindSkin()) {
@@ -184,7 +184,7 @@ public class AccountManagerScreen extends WindowScreen {
 			drawContext.fill(x + 2, y + 2,
 					x + height - 2, y + height - 2,
 					0x60d86ceb);
-			drawContext.drawTexture(OPTIONS_BACKGROUND_TEXTURE,
+			drawContext.drawTexture(BACKGROUND_LOCATION,
 					x + 3, y + 3,
 					(int) (pixelSize * 8), (int) (pixelSize * 8),
 					(int) (pixelSize * 8), (int) (pixelSize * 8),
@@ -197,7 +197,7 @@ public class AccountManagerScreen extends WindowScreen {
 			drawContext.fill(x + height - 1, y + 2,
 					(int) (x + height + pixelSize * 10 + 1), y + height - 2,
 					0x60d86ceb);
-			drawContext.drawTexture(OPTIONS_BACKGROUND_TEXTURE,
+			drawContext.drawTexture(BACKGROUND_LOCATION,
 					x + height, y + 3,
 					(int) Math.ceil(pixelSize), (int) Math.ceil(pixelSize),
 					(int) (pixelSize * 10), (int) (pixelSize * 16),
@@ -205,13 +205,13 @@ public class AccountManagerScreen extends WindowScreen {
 		}
 
 		double pixelSize = ((height - 6) / 10d) * 0.625;
-		drawContext.drawTextWithShadow(textRenderer, "§7Name: " + acc.username,
+		drawContext.text(font, "§7Name: " + acc.username,
 				extendText ? (int) (x + height + pixelSize * 10 + 3) : x + height, y + 4, -1);
-		drawContext.drawTextWithShadow(textRenderer, "§eNo Auth",
+		drawContext.text(font, "§eNo Auth",
 				extendText ? (int) (x + height + pixelSize * 10 + 3) : x + height, y + height - 11, -1);
 
 		if (acc.type != AccountType.NO_AUTH) {
-			drawContext.drawTextWithShadow(textRenderer, (acc.success == 0 ? "§6?" : acc.success == 1 ? "§cx" : "§a+"),
+			drawContext.text(font, (acc.success == 0 ? "§6?" : acc.success == 1 ? "§cx" : "§a+"),
 					x + width - 10, y + height - 11, -1);
 		}
 	}
@@ -220,13 +220,13 @@ public class AccountManagerScreen extends WindowScreen {
 		if (hovered >= 0 && hovered < accounts.size()) {
 			if (selected >= 0 && selected < accounts.size()) {
 				for (int i = 0; i < textFieldWidgets.size(); i++) {
-					accounts.get(selected).input[i] = textFieldWidgets.get(i).textField.getText();
+					accounts.get(selected).input[i] = textFieldWidgets.get(i).textField.getValue();
 				}
 			}
 
 			selected = hovered;
 			updateRightside();
-			client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 		}
 
 		return super.mouseClicked(mouseX, mouseY, button);
@@ -277,15 +277,15 @@ public class AccountManagerScreen extends WindowScreen {
 		}
 
 		addWindow.addWidget(new WindowButtonWidget(100, h - 20, 157, h - 3, "Add", () -> {
-			Account account = new Account(type, 0, null, null, tf.stream().map(t -> t.textField.getText()).toArray(String[]::new));
+			Account account = new Account(type, 0, null, null, tf.stream().map(t -> t.textField.getValue()).toArray(String[]::new));
 			try {
-				Session session = account.getSession();
+				User session = account.getSession();
 				account.uuid = NO_UUID;
-				account.username = session.getUsername();
+				account.username = session.getName();
 				addAccount(account);
 				getWindow(2).closed = true;
 			} catch (AuthenticationException e) {
-				result.setText(Text.literal("§c" + e.getMessage()));
+				result.setText(Component.literal("§c" + e.getMessage()));
 			}
 		}));
 	}
@@ -295,7 +295,7 @@ public class AccountManagerScreen extends WindowScreen {
 		getWindow(0).getWidgets().removeAll(textWidgets);
 		textFieldWidgets.clear();
 		textWidgets.clear();
-		loginResult.setText(Text.empty());
+		loginResult.setText(Component.empty());
 
 		if (selected != -1) {
 			Account a = accounts.get(selected);
@@ -329,18 +329,18 @@ public class AccountManagerScreen extends WindowScreen {
 
 		if (account.uuid == null) {
 			try {
-				Session session = account.getSession();
-				account.uuid = session.getUuidOrNull().toString();
-				account.username = session.getUsername();
+				User session = account.getSession();
+				account.uuid = session.getProfileId().toString();
+				account.username = session.getName();
 				account.textures.clear();
 				// TODO: fix this
-				client.getSkinProvider().getSkinTextures(new GameProfile(UUID.fromString(account.uuid), account.username));
+				minecraft.getSkinManager().getInsecureSkin(new GameProfile(UUID.fromString(account.uuid), account.username));
 			} catch (AuthenticationException ignored) { }
 		} else {
 			GameProfile profile = new GameProfile(UUID.randomUUID(), account.username);
 
 			account.textures.clear();
-			client.getSkinProvider().getSkinTextures(profile);
+			minecraft.getSkinManager().getInsecureSkin(profile);
 		}
 
 		for (int i = 0; i <= accounts.size(); i++) {
@@ -397,7 +397,7 @@ public class AccountManagerScreen extends WindowScreen {
 
 		public AuthenticationException login() {
 			try {
-				Session session = getSession();
+				User session = getSession();
 
 			} catch (AuthenticationException e) {
 				return e;
@@ -405,7 +405,7 @@ public class AccountManagerScreen extends WindowScreen {
             return null;
         }
 
-		public Session getSession() throws AuthenticationException {
+		public User getSession() throws AuthenticationException {
 			return type.createSession(input);
 		}
 
@@ -441,9 +441,9 @@ public class AccountManagerScreen extends WindowScreen {
 				if (id.length() == 32)
 					id = id.substring(0, 8) + "-" + id.substring(8, 12) + "-" + id.substring(12, 16) + "-" + id.substring(16, 20) + "-" + id.substring(20);
 
-				return new Session(input[0], UUID.fromString(id), "", Optional.empty(), Optional.empty(), Session.AccountType.MOJANG);
+				return new User(input[0], UUID.fromString(id), "", Optional.empty(), Optional.empty(), User.AccountType.MOJANG);
 			} catch (Exception e) {
-				return new Session(input[0], UUID.randomUUID(), "", Optional.empty(), Optional.empty(), Session.AccountType.MOJANG);
+				return new User(input[0], UUID.randomUUID(), "", Optional.empty(), Optional.empty(), User.AccountType.MOJANG);
 			}
 		}, Pair.of("Username", false));
 		/*MOJANG(input -> {
@@ -466,13 +466,13 @@ public class AccountManagerScreen extends WindowScreen {
 			return inputs;
 		}
 
-		public Session createSession(String... input) throws AuthenticationException {
+		public User createSession(String... input) throws AuthenticationException {
 			return sessionCreator.apply(input);
 		}
 	}
 
 	@FunctionalInterface
 	private interface SessionCreator {
-		Session apply(String[] input) throws AuthenticationException;
+		User apply(String[] input) throws AuthenticationException;
 	}
 }

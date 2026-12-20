@@ -19,10 +19,10 @@ import org.bleachhack.setting.module.SettingSlider;
 import org.bleachhack.setting.module.SettingToggle;
 import org.bleachhack.util.world.WorldUtils;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.TallPlantBlock;
-import net.minecraft.client.render.RenderLayer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.TallGrassBlock;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 public class Xray extends Module {
 
@@ -64,18 +64,18 @@ public class Xray extends Module {
 	public void onEnable(boolean inWorld) {
 		super.onEnable(inWorld);
 
-		mc.chunkCullingEnabled = false;
-		mc.worldRenderer.reload();
+		mc.smartCull = false;
+		mc.levelRenderer.allChanged();
 
-		gamma = mc.options.getGamma().getValue();
+		gamma = mc.options.gamma().get();
 	}
 
 	@Override
 	public void onDisable(boolean inWorld) {
-		mc.options.getGamma().setValue(gamma);
+		mc.options.gamma().set(gamma);
 
-		mc.chunkCullingEnabled = true;
-		mc.worldRenderer.reload();
+		mc.smartCull = true;
+		mc.levelRenderer.allChanged();
 
 		super.onDisable(inWorld);
 	}
@@ -110,13 +110,13 @@ public class Xray extends Module {
 			if (getSetting(1).asToggle().getState()) {
 				if (getSetting(1).asToggle().getChild(1).asToggle().getState()
 						&& (event.getState().getBlock() == Blocks.FERN
-								|| event.getState().getBlock() instanceof TallPlantBlock
+								|| event.getState().getBlock() instanceof TallGrassBlock
 								|| WorldUtils.getTopBlockIgnoreLeaves(event.getPos().getX(), event.getPos().getZ()) == event.getPos().getY())) {
 					event.setCancelled(true);
 					return;
 				}
 
-				event.getVertexConsumer().fixedColor(-1, -1, -1, getSetting(1).asToggle().getChild(0).asSlider().getValueInt());
+				event.getVertexConsumer().defaultColor(-1, -1, -1, getSetting(1).asToggle().getChild(0).asSlider().getValueInt());
 			} else {
 				event.setCancelled(true);
 			}
@@ -126,7 +126,7 @@ public class Xray extends Module {
 	@BleachSubscribe
 	public void onRenderBlockLayer(EventRenderBlock.Layer event) {
 		if (getSetting(1).asToggle().getState() && !getSetting(2).asList(Block.class).contains(event.getState().getBlock())) {
-			event.setLayer(RenderLayer.getTranslucent());
+			event.setLayer(RenderType.translucent());
 		}
 	}
 

@@ -8,7 +8,7 @@
  */
 package org.bleachhack.module.mods;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.bleachhack.event.events.EventOpenScreen;
 import org.bleachhack.event.events.EventPacket;
 import org.bleachhack.event.events.EventRenderInGameHud;
@@ -18,25 +18,23 @@ import org.bleachhack.module.Module;
 import org.bleachhack.module.ModuleCategory;
 import org.bleachhack.setting.module.SettingToggle;
 
-import net.minecraft.client.gui.screen.DeathScreen;
-import net.minecraft.client.gui.screen.DisconnectedScreen;
-import net.minecraft.network.packet.s2c.play.GameJoinS2CPacket;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 
 public class DeathExplorer extends Module {
 
 	private boolean dead;
-	DrawContext drawContext = new DrawContext(mc, mc.getBufferBuilders().getEffectVertexConsumers());
-
 	public DeathExplorer() {
 		super("DeathExplorer", KEY_UNBOUND, ModuleCategory.PLAYER, "Allows you to explore the world after you've died.",
-				new SettingToggle("Text", true).withDesc("Shows text onscreen that you're dead."));
+				new SettingToggle("Component", true).withDesc("Shows text onscreen that you're dead."));
 	}
 
 	@Override
 	public void onDisable(boolean inWorld) {
 		if (dead && inWorld) {
 			mc.player.setHealth(0f);
-			mc.setScreen(new DeathScreen(null, mc.world.getLevelProperties().isHardcore()));
+			mc.gui.setScreen(new DeathScreen(null, mc.level.getLevelData().isHardcore(), mc.player));
 		}
 
 		dead = false;
@@ -45,10 +43,10 @@ public class DeathExplorer extends Module {
 
 	@BleachSubscribe
 	public void onTick(EventTick event) {
-		if (mc.player.isDead()) {
+		if (mc.player.isDeadOrDying()) {
 			dead = true;
 			mc.player.setHealth(20f);
-			mc.setScreen(null);
+			mc.gui.setScreen(null);
 		}
 	}
 
@@ -56,14 +54,14 @@ public class DeathExplorer extends Module {
 	@BleachSubscribe
 	public void onRenderInGameHud(EventRenderInGameHud event) {
 		if (getSetting(0).asToggle().getState()) {
-			int length = mc.textRenderer.getWidth("You are in dead");
-			drawContext.drawTextWithShadow(mc.textRenderer,"You are dead", mc.getWindow().getScaledWidth() / 2 - length / 2, 10, 0xcc4040);
+			int length = mc.font.width("You are in dead");
+			event.getContext().text(mc.font, "You are dead", mc.getWindow().getGuiScaledWidth() / 2 - length / 2, 10, 0xcc4040);
 		}
 	}
 
 	@BleachSubscribe
 	public void onReadPacket(EventPacket.Read event) {
-		if (event.getPacket() instanceof GameJoinS2CPacket) {
+		if (event.getPacket() instanceof ClientboundLoginPacket) {
 			dead = false;
 		}
 	}

@@ -1,10 +1,10 @@
 package org.bleachhack.util.render;
 
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import org.apache.commons.lang3.ArrayUtils;
 import org.bleachhack.util.render.color.LineColor;
 import org.bleachhack.util.render.color.QuadColor;
@@ -18,7 +18,7 @@ public class Vertexer {
 	public static final int CULL_FRONT = 1;
 	public static final int CULL_NONE = 2;
 
-	public static void vertexBoxQuads(MatrixStack matrixStack, VertexConsumer vertexConsumer, Box box, QuadColor quadColor, Direction... excludeDirs) {
+	public static void vertexBoxQuads(PoseStack matrixStack, VertexConsumer vertexConsumer, AABB box, QuadColor quadColor, Direction... excludeDirs) {
 		float x1 = (float) box.minX;
 		float y1 = (float) box.minY;
 		float z1 = (float) box.minZ;
@@ -53,25 +53,25 @@ public class Vertexer {
 		}
 	}
 
-	public static void vertexQuad(MatrixStack matrixStack, VertexConsumer vertexConsumer, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4, int cullMode, QuadColor quadColor) {
+	public static void vertexQuad(PoseStack matrixStack, VertexConsumer vertexConsumer, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, float x4, float y4, float z4, int cullMode, QuadColor quadColor) {
 		int[] color = quadColor.getAllColors();
 
 		if (cullMode != CULL_FRONT) {
-			vertexConsumer.vertex(matrixStack.peek().getPositionMatrix(), x1, y1, z1).color(color[0], color[1], color[2], color[3]).next();
-			vertexConsumer.vertex(matrixStack.peek().getPositionMatrix(), x2, y2, z2).color(color[4], color[5], color[6], color[7]).next();
-			vertexConsumer.vertex(matrixStack.peek().getPositionMatrix(), x3, y3, z3).color(color[8], color[9], color[10], color[11]).next();
-			vertexConsumer.vertex(matrixStack.peek().getPositionMatrix(), x4, y4, z4).color(color[12], color[13], color[14], color[15]).next();
+			vertexConsumer.makeCornerVertex(matrixStack.last().pose(), x1, y1, z1).color(color[0], color[1], color[2], color[3]).next();
+			vertexConsumer.makeCornerVertex(matrixStack.last().pose(), x2, y2, z2).color(color[4], color[5], color[6], color[7]).next();
+			vertexConsumer.makeCornerVertex(matrixStack.last().pose(), x3, y3, z3).color(color[8], color[9], color[10], color[11]).next();
+			vertexConsumer.makeCornerVertex(matrixStack.last().pose(), x4, y4, z4).color(color[12], color[13], color[14], color[15]).next();
 		}
 
 		if (cullMode != CULL_BACK) {
-			vertexConsumer.vertex(matrixStack.peek().getPositionMatrix(), x4, y4, z4).color(color[0], color[1], color[2], color[3]).next();
-			vertexConsumer.vertex(matrixStack.peek().getPositionMatrix(), x3, y3, z3).color(color[4], color[5], color[6], color[7]).next();
-			vertexConsumer.vertex(matrixStack.peek().getPositionMatrix(), x2, y2, z2).color(color[8], color[9], color[10], color[11]).next();
-			vertexConsumer.vertex(matrixStack.peek().getPositionMatrix(), x1, y1, z1).color(color[12], color[13], color[14], color[15]).next();
+			vertexConsumer.makeCornerVertex(matrixStack.last().pose(), x4, y4, z4).color(color[0], color[1], color[2], color[3]).next();
+			vertexConsumer.makeCornerVertex(matrixStack.last().pose(), x3, y3, z3).color(color[4], color[5], color[6], color[7]).next();
+			vertexConsumer.makeCornerVertex(matrixStack.last().pose(), x2, y2, z2).color(color[8], color[9], color[10], color[11]).next();
+			vertexConsumer.makeCornerVertex(matrixStack.last().pose(), x1, y1, z1).color(color[12], color[13], color[14], color[15]).next();
 		}
 	}
 
-	public static void vertexBoxLines(MatrixStack matrixStack, VertexConsumer vertexConsumer, Box box, QuadColor quadColor, Direction... excludeDirs) {
+	public static void vertexBoxLines(PoseStack matrixStack, VertexConsumer vertexConsumer, AABB box, QuadColor quadColor, Direction... excludeDirs) {
 		float x1 = (float) box.minX;
 		float y1 = (float) box.minY;
 		float z1 = (float) box.minZ;
@@ -131,24 +131,24 @@ public class Vertexer {
 		}
 	}
 
-	public static void vertexLine(MatrixStack matrixStack, VertexConsumer vertexConsumer, float x1, float y1, float z1, float x2, float y2, float z2, LineColor lineColor) {
-		Matrix4f model = matrixStack.peek().getPositionMatrix();
-		Matrix3f normal = matrixStack.peek().getNormalMatrix();
+	public static void vertexLine(PoseStack matrixStack, VertexConsumer vertexConsumer, float x1, float y1, float z1, float x2, float y2, float z2, LineColor lineColor) {
+		Matrix4f model = matrixStack.last().pose();
+		Matrix3f normal = matrixStack.last().normal();
 
 		Vector3f normalVec = getNormal(x1, y1, z1, x2, y2, z2);
 
 		int[] color1 = lineColor.getColor(x1, y1, z1, 0);
 		int[] color2 = lineColor.getColor(x2, y2, z2, 1);
 
-		vertexConsumer.vertex(model, x1, y1, z1).color(color1[0], color1[1], color1[2], color1[3]).normal(normal, normalVec.x(), normalVec.y(), normalVec.z()).next();
-		vertexConsumer.vertex(model, x2, y2, z2).color(color2[0], color2[1], color2[2], color2[3]).normal(normal, normalVec.x(), normalVec.y(), normalVec.z()).next();
+		vertexConsumer.makeCornerVertex(model, x1, y1, z1).color(color1[0], color1[1], color1[2], color1[3]).normal(normal, normalVec.x(), normalVec.y(), normalVec.z()).next();
+		vertexConsumer.makeCornerVertex(model, x2, y2, z2).color(color2[0], color2[1], color2[2], color2[3]).normal(normal, normalVec.x(), normalVec.y(), normalVec.z()).next();
 	}
 
 	public static Vector3f getNormal(float x1, float y1, float z1, float x2, float y2, float z2) {
 		float xNormal = x2 - x1;
 		float yNormal = y2 - y1;
 		float zNormal = z2 - z1;
-		float normalSqrt = MathHelper.sqrt(xNormal * xNormal + yNormal * yNormal + zNormal * zNormal);
+		float normalSqrt = Mth.sqrt(xNormal * xNormal + yNormal * yNormal + zNormal * zNormal);
 
 		return new Vector3f(xNormal / normalSqrt, yNormal / normalSqrt, zNormal / normalSqrt);
 	}

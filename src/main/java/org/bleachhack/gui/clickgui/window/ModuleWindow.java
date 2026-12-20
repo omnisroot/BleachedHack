@@ -8,11 +8,13 @@
  */
 package org.bleachhack.gui.clickgui.window;
 
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.item.ItemStack;
-import net.minecraft.sound.SoundEvents;
+import org.bleachhack.gui.window.WindowScreen;
+
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.sounds.SoundEvents;
 import org.bleachhack.module.Module;
 import org.bleachhack.module.ModuleManager;
 import org.bleachhack.module.mods.ClickGui;
@@ -47,7 +49,7 @@ public class ModuleWindow extends ClickGuiWindow {
 		y2 = getHeight();
 	}
 
-	public void render(DrawContext drawContext, int mouseX, int mouseY) {
+	public void render(GuiGraphicsExtractor drawContext, int mouseX, int mouseY) {
 		tooltip = null;
 		int x = x1 + 1;
 		int y = y1 + 13;
@@ -58,7 +60,7 @@ public class ModuleWindow extends ClickGuiWindow {
 
 		if (hiding) return;
 
-		TextRenderer textRend = mc.textRenderer;
+		Font textRend = mc.font;
 
 		int curY = 0;
 		for (Entry<Module, Boolean> m : mods.entrySet()) {
@@ -71,8 +73,8 @@ public class ModuleWindow extends ClickGuiWindow {
 				drawContext.fill(x, y + curY, x + len, y + 12 + curY, 0x50ff0000);
 			}
 
-			drawContext.drawTextWithShadow(textRend, textRend.trimToWidth(m.getKey().getName(), len),
-					x + 2, y + 2 + curY, m.getKey().isEnabled() ? 0x70efe0 : 0xc0c0c0);
+			drawContext.text(textRend, textRend.plainSubstrByWidth(m.getKey().getName(), len),
+					x + 2, y + 2 + curY, WindowScreen.argb(m.getKey().isEnabled() ? 0x70efe0 : 0xc0c0c0), true);
 
 			// Set which module settings show on
 			if (mouseOver(x, y + curY, x + len, y + 12 + curY)) {
@@ -83,7 +85,7 @@ public class ModuleWindow extends ClickGuiWindow {
 				if (rmDown)
 					mods.replace(m.getKey(), !m.getValue());
 				if (lmDown || rmDown)
-					mc.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+					mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 			}
 
 			curY += 12;

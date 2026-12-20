@@ -8,18 +8,16 @@
  */
 package org.bleachhack.setting.module;
 
-import net.minecraft.client.gui.DrawContext;
+import org.bleachhack.gui.window.WindowScreen;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.bleachhack.gui.clickgui.window.ModuleWindow;
 import org.bleachhack.gui.window.Window;
 import org.bleachhack.setting.SettingDataHandlers;
-import com.mojang.blaze3d.systems.RenderSystem;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 
 public class SettingColor extends ModuleSetting<float[]> {
 
@@ -27,7 +25,7 @@ public class SettingColor extends ModuleSetting<float[]> {
 		super(text, rgbToHsv(r, g, b), float[]::clone, SettingDataHandlers.FLOAT_ARRAY);
 	}
 
-	public void render(ModuleWindow window, DrawContext drawContext, int x, int y, int len) {
+	public void render(ModuleWindow window, GuiGraphicsExtractor drawContext, int x, int y, int len) {
 		int sx = x + 3;
 		int sy = y + 2;
 		int ex = x + len - 18;
@@ -40,26 +38,10 @@ public class SettingColor extends ModuleSetting<float[]> {
 
 		drawContext.fill(sx, sy, ex, ey, -1);
 
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		// Color square
-		Tessellator tessellator = Tessellator.getInstance();
-		BufferBuilder bufferBuilder = Tessellator.getInstance().getBuffer();
-		bufferBuilder.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-		bufferBuilder.vertex(ex, sy, 0).color(rgb[0], rgb[1], rgb[2], 255).next();
-		bufferBuilder.vertex(sx, sy, 0).color(255, 255, 255, 255).next();
-		bufferBuilder.vertex(sx, ey, 0).color(255, 255, 255, 255).next();
-		bufferBuilder.vertex(ex, ey, 0).color(rgb[0], rgb[1], rgb[2], 255).next();
-
-		bufferBuilder.vertex(ex, sy, 0).color(0, 0, 0, 0).next();
-		bufferBuilder.vertex(sx, sy, 0).color(0, 0, 0, 0).next();
-		bufferBuilder.vertex(sx, ey, 0).color(0, 0, 0, 255).next();
-		bufferBuilder.vertex(ex, ey, 0).color(0, 0, 0, 255).next();
-		tessellator.draw();
-
-		RenderSystem.disableBlend();
+		// Color square. 26.3: Tesselator is gone from GUI code, so it's two gradient fills:
+		// white -> hue from left to right, then transparent -> black from top to bottom.
+		Window.horizontalGradient(drawContext, sx, sy, ex, ey, 0xffffffff, 0xff000000 | rgb[0] << 16 | rgb[1] << 8 | rgb[2]);
+		drawContext.fillGradient(sx, sy, ex, ey, 0x00000000, 0xff000000);
 
 		// Color square input handler
 		if (window.mouseOver(sx, sy, ex, ey) && window.lmHeld) {
@@ -77,10 +59,10 @@ public class SettingColor extends ModuleSetting<float[]> {
 		drawContext.fill(cursorX, cursorY - 2, cursorX + 1, cursorY, 0xffd0d0d0);
 		drawContext.fill(cursorX, cursorY + 1, cursorX + 1, cursorY + 3, 0xffd0d0d0);
 
-		drawContext.getMatrices().push();
-		drawContext.getMatrices().scale(0.75f, 0.75f, 1f);
-		drawContext.drawTextWithShadow(MinecraftClient.getInstance().textRenderer, getName(), (int) ((sx + 1) / 0.75), (int) ((sy + 1) / 0.75), 0x000000);
-		drawContext.getMatrices().pop();
+		drawContext.pose().pushMatrix();
+		drawContext.pose().scale(0.75f, 0.75f);
+		drawContext.text(Minecraft.getInstance().font, getName(), (int) ((sx + 1) / 0.75), (int) ((sy + 1) / 0.75), WindowScreen.argb(0x000000));
+		drawContext.pose().popMatrix();
 
 		// Hue bar
 		sx = ex + 5;

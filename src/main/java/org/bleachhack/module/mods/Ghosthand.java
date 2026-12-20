@@ -17,12 +17,12 @@ import org.bleachhack.module.Module;
 import org.bleachhack.module.ModuleCategory;
 import org.bleachhack.util.world.WorldUtils;
 
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 
 public class Ghosthand extends Module {
 
@@ -32,32 +32,32 @@ public class Ghosthand extends Module {
 
 	@BleachSubscribe
 	public void onTick(EventTick event) {
-		if (!mc.options.useKey.isPressed() || mc.player.isSneaking())
+		if (!mc.options.keyUse.isDown() || mc.player.isShiftKeyDown())
 			return;
 
 		// Return if we are looking at any block entities
-		BlockPos lookingPos = BlockPos.ofFloored(mc.player.raycast(4.25, mc.getTickDelta(), false).getPos());
+		BlockPos lookingPos = BlockPos.containing(mc.player.pick(4.25, mc.getDeltaTracker().getGameTimeDeltaPartialTick(true), false).getLocation());
 		for (BlockEntity b : WorldUtils.getBlockEntities()) {
-			if (lookingPos.equals(b.getPos())) {
+			if (lookingPos.equals(b.getBlockPos())) {
 				return;
 			}
 		}
 
 		Set<BlockPos> posList = new HashSet<>();
 
-		Vec3d nextPos = new Vec3d(0, 0, 0.1)
-				.rotateX(-(float) Math.toRadians(mc.player.getPitch()))
-				.rotateY(-(float) Math.toRadians(mc.player.getYaw()));
+		Vec3 nextPos = new Vec3(0, 0, 0.1)
+				.xRot(-(float) Math.toRadians(mc.player.getXRot()))
+				.yRot(-(float) Math.toRadians(mc.player.getYRot()));
 
 		for (int i = 1; i < 50; i++) {
-			BlockPos curPos = BlockPos.ofFloored(mc.player.getCameraPosVec(mc.getTickDelta()).add(nextPos.multiply(i)));
+			BlockPos curPos = BlockPos.containing(mc.player.getEyePosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true)).add(nextPos.scale(i)));
 			if (!posList.contains(curPos)) {
 				posList.add(curPos);
 	
 				for (BlockEntity b : WorldUtils.getBlockEntities()) {
-					if (b.getPos().equals(curPos)) {
-						mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND,
-								new BlockHitResult(Vec3d.ofCenter(curPos, 1), Direction.UP, curPos, true));
+					if (b.getBlockPos().equals(curPos)) {
+						mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
+								new BlockHitResult(Vec3.upFromBottomCenterOf(curPos, 1), Direction.UP, curPos, true));
 						return;
 					}
 				}
